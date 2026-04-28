@@ -18,8 +18,6 @@ txt/
 scan_*.pdf
 scan_*.png
 workspaces_*/
-!workspaces_2018e_fixedmc_dijet_seedtable_final_setup/
-!workspaces_2018e_fixedmc_dijet_seedtable_final_setup/**
 workspaces_*/condor_logs/
 workspaces_*/fitdiag/
 workspaces_*/toys/

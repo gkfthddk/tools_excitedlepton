@@ -1,8 +1,0 @@
-JOB WS workspace.sub
-JOB TOY toy.sub
-JOB FIT fitdiag.sub
-JOB POST postprocess.sub
-
-PARENT WS CHILD TOY
-PARENT TOY CHILD FIT
-PARENT FIT CHILD POST

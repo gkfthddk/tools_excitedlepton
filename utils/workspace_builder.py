@@ -60,7 +60,7 @@ def load_background_seed_table(seed_path: str | None):
                 values = tuple(float(v) for v in parts[2:5])
             except ValueError:
                 continue
-            if model in {"vv", "atlas"}:
+            if model in {"dijet", "vv", "atlas"}:
                 table[(mass, model)] = values
     return table
 
@@ -126,32 +126,19 @@ def format_atlas_param_block(seed=None):
     )
 
 
-def dimensionless_dijet_fit_seed(mass: int, truth_model: str):
-    if truth_model == "atlas":
-        if mass <= 1750:
-            return -11.2, -6.0, -20.0, 0.0, -12.0, 0.0
-        if mass <= 2750:
-            return -11.5, -6.0, -20.0, 0.0, -12.0, 0.0
-        if mass <= 4500:
-            return -11.4, -5.6, -20.0, 0.0, -12.0, 0.0
-        return -10.8, -5.0, -18.0, 0.0, -10.0, 0.0
+def dimensionless_dijet_fit_seed(seed=None):
+    """Dijet start point for the dimensionless m/13000 parametrization.
 
-    if truth_model == "vv":
-        if mass <= 1250:
-            return -12.8, -4.8, -22.0, 0.0, -10.0, 0.0
-        if mass <= 2500:
-            return -12.2, -4.5, -22.0, 0.0, -10.0, 0.0
-        if mass <= 4500:
-            return -11.8, -4.1, -20.0, 0.0, -9.0, 0.0
-        return -9.8, -3.4, -18.0, 0.0, -8.0, 0.0
-
-    if mass <= 1750:
-        return -11.0, -5.2, -20.0, 0.0, -9.0, 0.0
-    if mass <= 2750:
-        return -11.6, -4.8, -20.0, 0.0, -9.0, 0.0
-    if mass <= 4500:
-        return -11.3, -4.2, -20.0, 0.0, -8.0, 0.0
-    return -9.8, -3.4, -18.0, 0.0, -7.0, 0.0
+    The raw old-workflow Dijet seed maps analytically to the dimensionless form
+    as p0' = p0 + 2*p1*log(13000), p1' = p1.  This keeps the prefit Dijet shape
+    monotonic and avoids the artificial high-mass shoulder produced by the older
+    hand-tuned p1 ~= -5 to -6 starts.
+    """
+    if seed:
+        dijet0, dijet1 = seed[:2]
+    else:
+        dijet0, dijet1 = DIMENSIONLESS_DIJET_0_SEED, DIMENSIONLESS_DIJET_1_SEED
+    return dijet0, dijet1, -25.0, 5.0, -5.0, 2.0
 
 
 def build_mass_range(min_mass: int, max_mass: int, step: int):
@@ -362,7 +349,7 @@ def build_macro(
 
     use_stable_background_params = workspace_mode == "fixedmc"
     if dimensionless_dijet:
-        dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dimensionless_dijet_fit_seed(mass, fixedmc_truth_model)
+        dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dimensionless_dijet_fit_seed(seeded_model_params("dijet", mass, background_seed_table))
         stable_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{dijet_fit_0_seed:.6f},{dijet_fit_0_min:.1f},{dijet_fit_0_max:.1f});
   RooRealVar dijet_1("dijet_1","dijet_1",{dijet_fit_1_seed:.6f},{dijet_fit_1_min:.1f},{dijet_fit_1_max:.1f});
 """
