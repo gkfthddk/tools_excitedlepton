@@ -1,0 +1,12 @@
+universe = vanilla
+executable = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/run_toys_job.sh
+batch_name = bias_toys_workspaces_2018e_fixedmc_dijet_seedtable_final_setup_$(TAG)_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)
+arguments = $(MASS) $(MODEL) $(PDF_INDEX) $(EXPECT_SIGNAL) $(TAG)
+output = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).out
+error = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).err
+log = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).log
+request_cpus = 1
+request_memory = 1000
+getenv = True
+should_transfer_files = NO
+queue MASS MODEL PDF_INDEX EXPECT_SIGNAL TAG from /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/toy_jobs.txt

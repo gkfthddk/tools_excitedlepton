@@ -1,0 +1,35 @@
+# CMSSW/runtime build products
+*.so
+*.d
+*.pcm
+*.o
+*.root
+*.log
+*.out
+*.err
+
+# Bias-study generated bulk outputs
+__pycache__/
+.codex
+.codex/
+plots/
+txt/
+17edijet*
+scan_*.pdf
+scan_*.png
+workspaces_*/
+!workspaces_2018e_fixedmc_dijet_seedtable_final_setup/
+!workspaces_2018e_fixedmc_dijet_seedtable_final_setup/**
+workspaces_*/condor_logs/
+workspaces_*/fitdiag/
+workspaces_*/toys/
+workspaces_*/workspace*.root
+workspaces_*/higgsCombine*.root
+workspaces_*/roostats-*.root
+workspaces_*/workflow.dag.*
+
+# Keep curated AN outputs and lightweight setup/configuration files trackable.
+!an_bias_study_final/**/*.png
+!an_bias_study_final/**/*.txt
+!an_bias_study_final/**/*.csv
+!an_bias_study_final/**/*.md

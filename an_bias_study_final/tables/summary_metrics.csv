@@ -1,0 +1,10 @@
+truth_injection,rows,max_abs_median_pull,max_mass,max_fit_model,median_abs_median_pull,n_abs_pull_gt_0p5,n_abs_pull_gt_1p0
+atlas_0s,66,0.000046,250,Dijet,0.000000,0,0
+atlas_1s,66,0.588867,1250,Dijet,0.125842,4,0
+atlas_2s,66,0.514637,2500,Dijet,0.363621,2,0
+dijet_0s,66,0.104394,250,Atlas,0.000000,0,0
+dijet_1s,66,0.275824,4250,Envelope,0.128184,0,0
+dijet_2s,66,0.373010,5500,VV,0.164747,0,0
+vv_0s,66,0.032046,250,Atlas,0.000000,0,0
+vv_1s,66,0.487369,1250,Dijet,0.089635,0,0
+vv_2s,66,0.690991,1000,Dijet,0.309580,14,0

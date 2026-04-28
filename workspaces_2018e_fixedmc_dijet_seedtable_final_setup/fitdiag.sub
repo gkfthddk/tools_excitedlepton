@@ -1,0 +1,12 @@
+universe = vanilla
+executable = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/run_fitdiag_job.sh
+batch_name = bias_fitdiag_workspaces_2018e_fixedmc_dijet_seedtable_final_setup_$(TAG)_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(LABEL)
+arguments = $(MASS) $(MODEL) $(EXPECT_SIGNAL) $(TAG) $(SET_PARAM) $(LABEL)
+output = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).out
+error = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).err
+log = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).log
+request_cpus = 1
+request_memory = 1000
+getenv = True
+should_transfer_files = NO
+queue MASS MODEL EXPECT_SIGNAL TAG SET_PARAM LABEL from /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/fitdiag_jobs.txt

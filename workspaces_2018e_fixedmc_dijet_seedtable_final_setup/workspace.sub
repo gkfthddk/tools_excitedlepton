@@ -1,0 +1,12 @@
+universe = vanilla
+executable = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/run_workspace_job.sh
+batch_name = bias_workspace_workspaces_2018e_fixedmc_dijet_seedtable_final_setup_$(MASS)
+arguments = $(MASS) $(MACRO)
+output = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/workspace_$(MASS).out
+error = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/workspace_$(MASS).err
+log = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/condor_logs/workspace_$(MASS).log
+request_cpus = 1
+request_memory = 1000
+getenv = True
+should_transfer_files = NO
+queue MASS, MACRO from /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/workspaces_2018e_fixedmc_dijet_seedtable_final_setup/workspace_jobs.txt

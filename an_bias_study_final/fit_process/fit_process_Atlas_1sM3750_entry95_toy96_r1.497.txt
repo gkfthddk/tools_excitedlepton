@@ -1,0 +1,9 @@
+Toy 96 entries = 655
+Signal rate from card = 29.3937
+fit_b status=300 covQual=0
+Dijet b-only: nbkg=655.003156 status=0 covQual=3 minNll=798.165422 dijet_0=-2.534875 dijet_1=-0.000000
+Dijet s+b: nsig=43.825222 r~1.490976 nbkg=611.020286 status=0 covQual=3 minNll=719.113026 dijet_0=-5.864945 dijet_1=-0.432650
+VV b-only: nbkg=655.000054 status=0 covQual=3 minNll=761.990637 vv_0=0.000053 vv_1=-0.053963 vv_2=-0.480273
+VV s+b: nsig=44.027220 r~1.497848 nbkg=610.838903 status=0 covQual=3 minNll=718.818690 vv_0=15.358685 vv_1=2.144177 vv_2=-0.032106
+Atlas b-only: nbkg=654.999136 status=0 covQual=3 minNll=761.990685 atlas_0=0.000005 atlas_1=-0.046480 atlas_2=-0.478760
+Atlas s+b: nsig=44.008682 r~1.497217 nbkg=611.077793 status=0 covQual=3 minNll=718.898054 atlas_0=16.616199 atlas_1=-2.943032 atlas_2=-0.470321
