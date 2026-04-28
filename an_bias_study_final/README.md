@@ -15,6 +15,7 @@ This directory collects the bias-study material intended for AN review.
 - Current code path: `make_bias_setup.py` reads the default seed table and passes it into `utils/workspace_builder.py`.
 - `workspace_builder.py` applies exact seed matches and linearly interpolates missing masses for `vv` and `atlas`.
 - The checked current-code final dijet setup is in `workspaces_2018e_fixedmc_dijet_seedtable_final_setup`; it has seed-table values embedded in generated workspace macros.
+- The repository has been trimmed to the final fixedMC workflow. Old 2017 runners, oldrates launchers, r-scan/debug-only macros, and one-off seed collection helpers were removed from the tracked code.
 
 ## Quantitative summary
 
