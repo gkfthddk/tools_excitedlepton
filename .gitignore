@@ -31,3 +31,6 @@ workspaces_*/workflow.dag.*
 !an_bias_study_final/**/*.txt
 !an_bias_study_final/**/*.csv
 !an_bias_study_final/**/*.md
+
+# Fit-process examples are generated outputs; keep existing tracked files, ignore new ones.
+an_bias_study_final/fit_process/
