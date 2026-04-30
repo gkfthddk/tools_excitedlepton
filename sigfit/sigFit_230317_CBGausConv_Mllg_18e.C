@@ -16,17 +16,30 @@
 #include "RooRealVar.h"
 #include "RooDataSet.h"
 #include "RooDataHist.h"
+#include "RooCategory.h"
+#include "RooCBShape.h"
+#include "RooFFTConvPdf.h"
 #include "RooGaussian.h"
+#include "RooFitResult.h"
+#include "RooHist.h"
+#include "RooCurve.h"
 #include "TCanvas.h"
+#include "TF1.h"
+#include "TFile.h"
+#include "TFrame.h"
 #include "RooPlot.h"
+#include "TText.h"
+#include "TPad.h"
 #include "TTree.h"
 #include "TH1D.h"
 #include "TRandom.h"
+#include "TStyle.h"
 #include "TSystem.h"
+#include <fstream>
+#include <iostream>
 #include "../tdrstyle.C"
 #include "../CMS_lumi.C"
 using namespace std;
-using namespace RooStats;
 using namespace RooFit ;
 
 TH1* makeTH1() ;
@@ -54,13 +67,27 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
 	//tree
 	TString signalTreeDir = gSystem->Getenv("LLGM_SIGNAL_TREE_DIR") ? gSystem->Getenv("LLGM_SIGNAL_TREE_DIR") : "/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_SignalTree/output";
-	TFile* f0 = TFile::Open(signalTreeDir+"/Official20"+year+"UL"+channel+"_m"+mass+".root");
+	TString signalTreePath = signalTreeDir+"/Official20"+year+"UL"+channel+"_m"+mass+".root";
+	TFile* f0 = TFile::Open(signalTreePath);
+	if (!f0 || f0->IsZombie()) {
+		cerr << "ERROR: failed to open signal tree file: " << signalTreePath << endl;
+		return;
+	}
 	//histogram
 	TString sigEffDir = gSystem->Getenv("LLGM_SIGEFF_DIR") ? gSystem->Getenv("LLGM_SIGEFF_DIR") : "/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_SigSelEffforAll/output";
-	TFile* f1 = TFile::Open(sigEffDir+"/pu230315_tuneP_Official20"+year+"UL"+channel+"_m"+mass+".root");
+	TString sigEffPath = sigEffDir+"/pu230315_tuneP_Official20"+year+"UL"+channel+"_m"+mass+".root";
+	TFile* f1 = TFile::Open(sigEffPath);
+	if (!f1 || f1->IsZombie()) {
+		cerr << "ERROR: failed to open signal efficiency file: " << sigEffPath << endl;
+		return;
+	}
 
 
 	TTree* t = (TTree*)f0->Get("SSBMiniTree");
+	if (!t) {
+		cerr << "ERROR: missing SSBMiniTree in " << signalTreePath << endl;
+		return;
+	}
 	RooRealVar mllg("mllg","mllg",fitRmin-500,fitRmax+1000);
 //	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
 //	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
@@ -76,13 +103,17 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
 	//TH1D* h0 = (TH1D*)f1->Get("w5_Mllg"); // all weight applied
 	TH1D* h0 = (TH1D*)f1->Get("sflp_Mllg"); // all weight applied
+	if (!h0) {
+		cerr << "ERROR: missing sflp_Mllg in " << sigEffPath << endl;
+		return;
+	}
 	//h0->Rebin(2);
 	//RooRealVar x("x","x",250,11000);
 //	RooDataHist dh("dh","dh",x,Import(*h0)) ;
 	//RooPlot* frame = mlgmax.frame(Title(" ")) ;
 	RooPlot* frame = mllg.frame(Title(" ")) ;
 
-	data.plotOn(frame);
+	data.plotOn(frame, RooFit::Name("data_initial"));
 	frame->Draw();
 //	dh.plotOn(frame,Name("datahistogram"),DataError(RooAbsData::SumW2)) ;
 
@@ -111,25 +142,29 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
 	RooFFTConvPdf genpdf("genpdf","CB (X) gauss",mllg,cb,gauss);
 //	genpdf.paramOn(frame,Layout(0.65,0.95,0.9));
-//	genpdf.plotOn(frame);
+//	genpdf.plotOn(frame, RooFit::Name("fit"));
 
 	RooFitResult *result;
 	//result = signal.fitTo(dh,Save(),Range(500,7000));
 	//result = genpdf.fitTo(dh,Save(),Range(fitRmin,fitRmax),Silence(true));
 	//result = gauss.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
 	result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	if (!result) {
+		cerr << "ERROR: fit failed for " << year << " " << channel << " mass " << mass << endl;
+		return;
+	}
 	//result = genpdf.fitTo(data,RooFit::Extended(kTRUE),RooFit::Save(kTRUE),Range(fitRmin,fitRmax),Silence(true));
 
 //	mllg.setRange("full", fitRmin,fitRmax);
 //	genpdf.plotOn(frame,RooFit::Name("2sig"),Range("full"), VisualizeError(*result,2,kFALSE), FillColor(kYellow), LineColor(kYellow)) ;
 //	genpdf.plotOn(frame,RooFit::Name("1sig"),Range("full"),VisualizeError(*result,1,kFALSE), FillColor(kGreen) , LineColor(kGreen));
 //	genpdf.plotOn(frame,RooFit::Name("fit"));
-	genpdf.plotOn(frame);
-	genpdf.paramOn(frame,Layout(0.55,0.95,0.9));
+	genpdf.plotOn(frame, RooFit::Name("fit"));
+	genpdf.paramOn(frame,RooFit::Layout(0.55,0.95,0.9));
 	//result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
-	//genpdf.plotOn(frame) ;
+	//genpdf.plotOn(frame, RooFit::Name("fit"));
 	//genpdf.paramOn(frame,Layout(0.65,0.95,0.9));
-	data.plotOn(frame, Name(""));
+	data.plotOn(frame, RooFit::Name("data_overlay"));
 	result->Print();
 	frame->Print("V");
     //double chi2 = frame->chiSquare(5);//nFloatParam: mcb, scb,al,n,sg
@@ -170,9 +205,13 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 	//fout<<mass<<"	"<<fitRmin<<"	"<<fitRmax<<"	"<<mg.getVal()<<"	"<<mg.getAsymErrorHi()<<"  "<<sg.getVal()<<"  "<<sg.getAsymErrorHi()<<"  "<<endl;
 	fout.close();
 
-	auto dataHist  = (RooHist*) frame->getHist("h_data");
+	auto dataHist  = (RooHist*) frame->getHist("data_overlay");
 	//auto curve1= (RooCurve*) frame->getObject(3);  // 1 is index in the list of RooPlot items (see printout from frame->Print("V")
-	auto curve1= (RooCurve*) frame->getObject(1);  // 1 is index in the list of RooPlot items (see printout from frame->Print("V")
+	auto curve1 = (RooCurve*) frame->getCurve("fit");
+	if (!dataHist || !curve1) {
+		cerr << "ERROR: failed to retrieve data histogram or fit curve for pull plot" << endl;
+		return;
+	}
 	auto hresid1 =  dataHist->makePullHist(*curve1,true);
 
 	frame->GetXaxis()->SetLabelOffset(0.1);

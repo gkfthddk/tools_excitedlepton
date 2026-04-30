@@ -1,6 +1,7 @@
 #include <set>
 #include <string>
 #include <cassert>
+#include <fstream>
 #include <map>
 #include <vector>
 #include <string>
@@ -25,6 +26,7 @@
 #include <sstream>
 #include <iostream>
 #include <TLegend.h>
+#include <TMultiGraph.h>
 #include <TClass.h>
 #include <iostream>
 #include <sstream>
@@ -74,6 +76,10 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	Double_t mass,n,nerr,mean,meanerr,sigma,sigmaerr,al,alerr,sg,sgerr, fmin,fmax;
 	Double_t mmass,mn,mnerr,mmean,mmeanerr,msigma,msigmaerr,mal,malerr,msg,msgerr;
 	in1.open(fname1+".txt"); //open txt file
+	if (!in1.is_open()) {
+		cerr << "ERROR: failed to open " << fname1 << ".txt" << endl;
+		return;
+	}
 	while(in1 >> mass >> fmin >> fmax >> n >> nerr >> mean>>meanerr>>sigma>>sigmaerr>>al>>alerr>>sg>>sgerr)
 	{
 		Mass.push_back(mass);
@@ -93,6 +99,10 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	in1.close();  //close file
 	int mnline=0;
 	in2.open(fname2+".txt"); //open txt file
+	if (!in2.is_open()) {
+		cerr << "ERROR: failed to open " << fname2 << ".txt" << endl;
+		return;
+	}
 	while(in2 >> mmass >> fmin >> fmax>>mn >> mnerr >> mmean>>mmeanerr>>msigma>>msigmaerr>>mal>>malerr>>msg>>msgerr)
 	{
 		mMass.push_back(mmass);
@@ -110,8 +120,17 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 		if(!in2.good()) break; //if there are no more inforamtion "while" is stop
 	}
 	in2.close();  //close file
+	if (Mass.empty() || mMass.empty()) {
+		cerr << "ERROR: empty fit-result input for " << fname1 << " or " << fname2 << endl;
+		return;
+	}
+	if (Mass.size() != mMass.size()) {
+		cerr << "ERROR: mismatched fit-result row counts: " << fname1 << " has "
+		     << Mass.size() << ", " << fname2 << " has " << mMass.size() << endl;
+		return;
+	}
 	std::cout<< "nline = "<<nline<<std::endl;
-	for(int i = 0 ; i < Mass.size() ; i ++ )
+	for(size_t i = 0 ; i < Mass.size() ; i ++ )
 	{
 		std::cout<<Mass.at(i) <<", n =" << N.at(i) <<", mean = " << Mean.at(i)<<", mean = " << mMean.at(i)  <<std::endl;
 

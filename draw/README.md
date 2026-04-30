@@ -29,3 +29,7 @@ tuneP_<year><region>_<sample>_<channel>.root
 ## Dependencies
 
 `draw.py` uses `uproot`, `numpy`, `matplotlib`, and `mplhep`.
+
+`run_all_draw.sh` sets `MPLCONFIGDIR` to `/tmp/matplotlib-$(id -u)` when it is
+not already set, avoiding failures on systems where `$HOME/.config/matplotlib`
+is not writable from batch or sandboxed jobs.

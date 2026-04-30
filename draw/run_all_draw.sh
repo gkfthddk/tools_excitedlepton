@@ -15,6 +15,12 @@ EOF
 INPUT_DIR="${LLGM_DRAW_INPUT_DIR:-/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_drawSR/output}"
 OUTPUT_DIR="${LLGM_DRAW_OUTPUT_DIR:-plots}"
 
+if [[ -z "${MPLCONFIGDIR:-}" ]]; then
+  MPLCONFIGDIR="/tmp/matplotlib-$(id -u)"
+  export MPLCONFIGDIR
+fi
+mkdir -p "${MPLCONFIGDIR}"
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --input-dir)

@@ -1,0 +1,10 @@
+cards/
+combined/
+outputs/
+plots/
+*.root
+*.png
+*.pdf
+*.log
+*.out
+*.err
