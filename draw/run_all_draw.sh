@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: run_all_draw.sh [options]
+
+Options:
+  --input-dir DIR   Directory with tuneP_<year><region>_<sample>_<channel>.root
+  --output-dir DIR  Output directory for PNGs
+  -h, --help        Show this help
+EOF
+}
+
+INPUT_DIR="${LLGM_DRAW_INPUT_DIR:-/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_drawSR/output}"
+OUTPUT_DIR="${LLGM_DRAW_OUTPUT_DIR:-plots}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --input-dir)
+      INPUT_DIR="$2"
+      shift 2
+      ;;
+    --output-dir)
+      OUTPUT_DIR="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage
+      exit 1
+      ;;
+  esac
+done
+
+python "$(dirname "$0")/draw.py" --input-dir "${INPUT_DIR}" --output-dir "${OUTPUT_DIR}"

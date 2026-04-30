@@ -1,0 +1,297 @@
+//////////////////////////////////////////////////////////////////////////
+//
+// 'BASIC FUNCTIONALITY' RooFit tutorial macro #102
+//
+// Importing data from ROOT TTrees and THx histograms
+//
+//
+//
+// 07/2008 - Wouter Verkerke
+//
+/////////////////////////////////////////////////////////////////////////
+
+#ifndef __CINT__
+#include "RooGlobalFunc.h"
+#endif
+#include "RooRealVar.h"
+#include "RooDataSet.h"
+#include "RooDataHist.h"
+#include "RooGaussian.h"
+#include "TCanvas.h"
+#include "RooPlot.h"
+#include "TTree.h"
+#include "TH1D.h"
+#include "TRandom.h"
+#include "TSystem.h"
+#include "../tdrstyle.C"
+#include "../CMS_lumi.C"
+using namespace std;
+using namespace RooStats;
+using namespace RooFit ;
+
+TH1* makeTH1() ;
+
+//void fitgge(const TString& mass,const TString& channel, const TString& year, const int N, const int MEAN, const int  MEANR, const int SIGMA, const double SL, const double SR, const double K, const int fitRmin, const int fitRmax)
+//void fitgge(const TString& mass,const TString& channel, const TString& year, const int fitRmin, const int fitRmax, const TString& log, const TString& egm)
+void fitgge(const TString& mass,const TString& channel, const TString& year, const int fitRmin, const int fitRmax, const TString& log)
+{
+
+	if(TString(year).Contains("17"))	{lumi_13TeV = "2017";}
+	else if(TString(year).Contains("18"))	{lumi_13TeV = "2018";}
+//	lumi_13TeV = "59.7 fb^{-1}";
+    writeExtraText = true;
+    drawLogo = false;
+    setTDRStyle();
+    cmsTextSize = .7;
+    lumiTextSize = .7;
+    extraText = "Simulation Preliminary";
+
+  ////////////////////////////////////////////////////////
+  // I m p o r t i n g   R O O T   h i s t o g r a m s  //
+  ////////////////////////////////////////////////////////
+  // I m p o r t   T H 1   i n t o   a   R o o D a t a H i s t
+	// 21-4-2 Estar_scaleUp_2017Estar_m750.root ; e+gamma / Mustar ; gamma only ; for EGM syst.
+
+	//tree
+	TString signalTreeDir = gSystem->Getenv("LLGM_SIGNAL_TREE_DIR") ? gSystem->Getenv("LLGM_SIGNAL_TREE_DIR") : "/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_SignalTree/output";
+	TFile* f0 = TFile::Open(signalTreeDir+"/Official20"+year+"UL"+channel+"_m"+mass+".root");
+	//histogram
+	TString sigEffDir = gSystem->Getenv("LLGM_SIGEFF_DIR") ? gSystem->Getenv("LLGM_SIGEFF_DIR") : "/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/Analysis_SigSelEffforAll/output";
+	TFile* f1 = TFile::Open(sigEffDir+"/pu230315_tuneP_Official20"+year+"UL"+channel+"_m"+mass+".root");
+
+
+	TTree* t = (TTree*)f0->Get("SSBMiniTree");
+	RooRealVar mllg("mllg","mllg",fitRmin-500,fitRmax+1000);
+//	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
+//	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
+	RooRealVar Wpu("Wpu","Wpu",-10,10);
+	RooCategory c("c","c") ;
+	c.defineType("Plus",+1) ;
+	c.defineType("Minus",-1) ;
+	//RooDataSet data("data","data",RooArgSet(mllg,c,wsf),WeightVar(wsf),Import(*t));
+	//RooDataSet data("data","data",RooArgSet(mlgmax,c,Wpu),WeightVar(Wpu),Import(*t));
+	RooDataSet data("data","data",RooArgSet(mllg,c,Wpu),WeightVar(Wpu),Import(*t));
+	//data.setWeightVar(wsf);
+	//RooDataSet data("data","data",t,RooArgSet(mllg,c));
+
+	//TH1D* h0 = (TH1D*)f1->Get("w5_Mllg"); // all weight applied
+	TH1D* h0 = (TH1D*)f1->Get("sflp_Mllg"); // all weight applied
+	//h0->Rebin(2);
+	//RooRealVar x("x","x",250,11000);
+//	RooDataHist dh("dh","dh",x,Import(*h0)) ;
+	//RooPlot* frame = mlgmax.frame(Title(" ")) ;
+	RooPlot* frame = mllg.frame(Title(" ")) ;
+
+	data.plotOn(frame);
+	frame->Draw();
+//	dh.plotOn(frame,Name("datahistogram"),DataError(RooAbsData::SumW2)) ;
+
+    Double_t mean   =h0->GetMean();
+    Double_t sigma  =h0->GetStdDev();
+    RooRealVar mcb = RooRealVar ("mean","mcb",mean-sigma,mean-1.5*sigma,mean+sigma );
+    RooRealVar scb = RooRealVar ("sigma","scb",sigma*0.1,sigma*0.05,sigma);
+    //RooRealVar scb = RooRealVar ("sigma","scb",100);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.1,-10,0.1);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.1,-5,0.1);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.1,-1,0.1);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.1,-0.5,0.1);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.08,-0.5,0.1);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.1,-0.5,-0.09);
+    RooRealVar al = RooRealVar ("alpha","al",-0.1,-0.5,-0.07);
+    //RooRealVar al = RooRealVar ("alpha","al",-0.08,-1,1);
+    RooRealVar n = RooRealVar ("n","n",100,0,200);
+	RooCBShape cb("cb","cb", mllg, mcb,scb,al, n);
+
+	//int Mass = atoi(mass);
+    RooRealVar mg  = RooRealVar ("Gauss-mean","mg",0);// cout << " mg < 1000 TeV " << endl;}
+//    RooRealVar mg = RooRealVar ("Gauss-mean","mg",mean-1.2*sigma, mean-5*sigma, mean+sigma);// m 250,500
+ //   RooRealVar mg = RooRealVar ("Gauss-mean","mg",mean-sigma, mean-5*sigma, mean+sigma);// m 750
+    RooRealVar sg = RooRealVar ("Gauss-sigma","sg",sigma*0.1,0,sigma);
+    RooGaussian gauss("gauss","gauss",mllg,mg,sg);
+
+	RooFFTConvPdf genpdf("genpdf","CB (X) gauss",mllg,cb,gauss);
+//	genpdf.paramOn(frame,Layout(0.65,0.95,0.9));
+//	genpdf.plotOn(frame);
+
+	RooFitResult *result;
+	//result = signal.fitTo(dh,Save(),Range(500,7000));
+	//result = genpdf.fitTo(dh,Save(),Range(fitRmin,fitRmax),Silence(true));
+	//result = gauss.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	//result = genpdf.fitTo(data,RooFit::Extended(kTRUE),RooFit::Save(kTRUE),Range(fitRmin,fitRmax),Silence(true));
+
+//	mllg.setRange("full", fitRmin,fitRmax);
+//	genpdf.plotOn(frame,RooFit::Name("2sig"),Range("full"), VisualizeError(*result,2,kFALSE), FillColor(kYellow), LineColor(kYellow)) ;
+//	genpdf.plotOn(frame,RooFit::Name("1sig"),Range("full"),VisualizeError(*result,1,kFALSE), FillColor(kGreen) , LineColor(kGreen));
+//	genpdf.plotOn(frame,RooFit::Name("fit"));
+	genpdf.plotOn(frame);
+	genpdf.paramOn(frame,Layout(0.55,0.95,0.9));
+	//result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	//genpdf.plotOn(frame) ;
+	//genpdf.paramOn(frame,Layout(0.65,0.95,0.9));
+	data.plotOn(frame, Name(""));
+	result->Print();
+	frame->Print("V");
+    //double chi2 = frame->chiSquare(5);//nFloatParam: mcb, scb,al,n,sg
+    double chi2 = frame->chiSquare(4);//nFloatParam: mcb, scb,n,sg
+	double edm = result->edm();
+	int sta = result->status();
+	double cov = result->covQual();
+	double nll = result->minNll();
+    cout<<" chi2 = " << chi2 << endl;
+    cout<<" nll(minimized FCN value) = " << nll << endl;
+    cout<<" edm(estimated distance to minimum) = " << edm << endl;
+    cout<<" sta = " << sta << endl;
+    cout<<" cov = " << cov << endl;
+    TText* txt  = new TText(fitRmax-700,70,mass+" GeV");
+    TText* txt1 = new TText(fitRmax-700,40,Form("chi2/NDF = %.2f", chi2));
+    TText* txt4 = new TText(fitRmax-700,30,Form("status = %d", sta));
+    TText* txt2 = new TText(fitRmax-700,20,Form("minNll= %.2f", nll));
+    TText* txt3 = new TText(fitRmax-700,10,Form("edm = %.4f", edm));
+	// X , Y // due to log scale !
+    txt->SetTextSize(0.045);
+    txt1->SetTextSize(0.035);
+    txt2->SetTextSize(0.035);
+    txt3->SetTextSize(0.035);
+    txt4->SetTextSize(0.035);
+    frame->addObject(txt);
+    frame->addObject(txt1);
+    frame->addObject(txt2);
+    frame->addObject(txt3);
+    frame->addObject(txt4);
+
+	//ofstream fout("221111"+year+channel+"fitResult_EGMsyst.txt",ios::app);
+	//ofstream fout("230317mlpmax"+year+channel+"fitResult_Mlgmax.txt",ios::app);
+	ofstream fout("230220mllg"+year+channel+"fitResult.txt",ios::app);
+	//ofstream fout(year+channel+"fitResult_EGMsyst.txt",ios::app);
+//	ofstream fout;
+//	fout.open(year+channel+"fitResult.txt");
+	fout<<mass<<"	"<<fitRmin<<"   "<<fitRmax<<"   "<<n.getVal()<<"  "<<n.getAsymErrorHi()<<"  "<<mcb.getVal()<<"  "<<mcb.getAsymErrorHi()<<"  "<<scb.getVal()<<"  "<<scb.getAsymErrorHi()<<"  "<<al.getVal()<<"  "<<al.getAsymErrorHi()<<"  "<<sg.getVal()<<"  "<<sg.getAsymErrorHi()<<"  "<<endl;
+	//fout<<mass<<"	"<<fitRmin<<"	"<<fitRmax<<"	"<<mg.getVal()<<"	"<<mg.getAsymErrorHi()<<"  "<<sg.getVal()<<"  "<<sg.getAsymErrorHi()<<"  "<<endl;
+	fout.close();
+
+	auto dataHist  = (RooHist*) frame->getHist("h_data");
+	//auto curve1= (RooCurve*) frame->getObject(3);  // 1 is index in the list of RooPlot items (see printout from frame->Print("V")
+	auto curve1= (RooCurve*) frame->getObject(1);  // 1 is index in the list of RooPlot items (see printout from frame->Print("V")
+	auto hresid1 =  dataHist->makePullHist(*curve1,true);
+
+	frame->GetXaxis()->SetLabelOffset(0.1);
+	frame->GetYaxis()->SetTitleOffset(1.);
+//	frame->GetYaxis()->SetRangeUser(1,3000);
+	RooPlot* resid =mllg.frame();
+	resid->addPlotable(hresid1,"P");
+	resid->SetTitle("");
+	resid->GetYaxis()->SetLabelSize(0.08);
+	resid->GetXaxis()->SetLabelSize(0.08);
+	resid->GetYaxis()->SetTitle("(data-fit)/#sigma_{stat}");
+
+	if(TString(channel).Contains("Mustar"))		{resid->GetXaxis()->SetTitle("m_{#mu#mu#gamma} (GeV)");}
+	else if(TString(channel).Contains("Estar"))	{resid->GetXaxis()->SetTitle("m_{ee#gamma} (GeV)");}
+
+	resid->GetXaxis()->SetTitleOffset(1.);
+	resid->GetXaxis()->SetTitleSize(.11);
+	resid->GetYaxis()->CenterTitle();       //
+	resid->GetYaxis()->SetTitleOffset(.45);
+	resid->GetYaxis()->SetTitleSize(.11);
+	resid->GetXaxis()->SetMoreLogLabels();
+	resid->GetXaxis()->SetNoExponent();
+
+    resid->SetMinimum(-5.);
+    resid->SetMaximum(5.);
+    auto center = new TF1("center","0",-1000000,1000000);
+    center->SetLineColor(kRed);
+	gStyle->SetPadLeftMargin(0.1);
+
+	TCanvas *newC = new TCanvas("datac","datac",600,700);
+	TPad *pad1 = new TPad("pad1", "The pad 80 of the height",0.0,0.32,1.0,1.0);
+	pad1->SetTopMargin(0.08);
+	pad1->SetBottomMargin(0.03);
+	pad1->SetLeftMargin(0.15);
+	pad1->SetRightMargin(0.04);
+	pad1->SetFillColor(0);
+	TPad *pad2 = new TPad("pad2", "The pad 20 of the height",0.0,0.0,1.0,0.32);
+    pad2->SetTopMargin(0.05);
+    pad2->SetBottomMargin(0.4);
+    pad2->SetLeftMargin(0.15);
+    pad2->SetRightMargin(0.04);
+	pad1->Draw();
+	pad2->Draw();
+	pad1->cd();
+
+	frame->Draw();
+	CMS_lumi(pad1, 4, 11);
+    pad1->Update();
+    pad1->RedrawAxis();
+    pad1->GetFrame()->Draw();
+    pad1->Draw();
+	pad2->cd();
+	pad2->SetGridx();
+	pad2->SetGridy();
+	resid->Draw();
+    center->Draw("SAME");
+
+	TString rmin = std::to_string(fitRmin);
+	TString rmax = std::to_string(fitRmax);
+	TString outputBase = gSystem->Getenv("LLGM_SIGFIT_OUTPUT_DIR") ? gSystem->Getenv("LLGM_SIGFIT_OUTPUT_DIR") : ".";
+	TString outDir = outputBase+"/"+channel+year;
+	gSystem->mkdir(outDir, kTRUE);
+
+	newC->SaveAs(outDir+"/230322_mllg_"+year+channel+mass+"_fitRange_"+rmin+"_"+rmax+"_log"+log+".png");
+}
+
+void sigFit_230317_CBGausConv_Mllg_18e()
+{
+//	fitgge("250", "Estar","18",250,2550,  "false");//lowmass
+//	fitgge("250", "Estar","18",250,2650,  "false");//lowmass
+//	fitgge("250", "Estar","18",250,2750,  "false");//lowmass
+//	fitgge("250", "Estar","18",250,2850,  "false");//lowmass
+//	fitgge("250", "Estar","18",250,2950,  "false");//lowmass
+//	fitgge("250", "Estar","18",250,3050,  "false");//lowmass
+//	fitgge("500", "Estar","18",500,3500,  "false");//lowmass
+//	fitgge("750", "Estar","18",700,4200,  "false");
+//	fitgge("750", "Estar","18",750,3650,  "false");//lowmass
+//	fitgge("750", "Estar","18",750,3750,  "false");
+//	fitgge("750", "Estar","18",750,3850,  "false");
+//	fitgge("750", "Estar","18",750,3950,  "false");
+//	fitgge("1000","Estar","18",900,6000, "false" );
+//	fitgge("1250","Estar","18",1150,6200,"false" );
+	//fitgge("1250","Estar","18",1200,6000,"false" );
+//	fitgge("1500","Estar","18",1400,6300,"false" );
+//	fitgge("1750","Estar","18",1500,6500,"false" );
+//	fitgge("2000","Estar","18",1800,6700,"false" );
+//	fitgge("2250","Estar","18",2100,6900,"false" );
+//	fitgge("2500","Estar","18",2200,7000,"false" );
+//	fitgge("2750","Estar","18",2400,7300,"false" );
+//	fitgge("3000","Estar","18",2800,7500,"false" );
+//	fitgge("3250","Estar","18",2900,7700,"false" );
+//	fitgge("3500","Estar","18",3300,7800,"false" );
+//	fitgge("3750","Estar","18",3500,8000,"false" );
+//	fitgge("4000","Estar","18",3700,8300,"false" );
+//	fitgge("4250","Estar","18",4000,8500,"false" );
+//	fitgge("4500","Estar","18",4150,8800,"false" );
+//	fitgge("4750","Estar","18",4450,9000,"false" );
+//	fitgge("5000","Estar","18",4600,9200,"false" );
+
+	fitgge("250", "Estar", "18",250,4550,  "false");
+	fitgge("500", "Estar", "18",400,4800,  "false");
+	fitgge("750", "Estar", "18",600,5050,  "false");
+	fitgge("1000","Estar", "18",800,6050, "false");
+	fitgge("1250","Estar", "18",1100,6000,"false");
+	fitgge("1500","Estar", "18",1300,6050,"false");
+	fitgge("1750","Estar", "18",1600,6500,"false");
+	fitgge("2000","Estar", "18",1800,6700,"false");
+	fitgge("2250","Estar", "18",1900,6800,"false");
+	fitgge("2500","Estar", "18",2300,7100,"false");
+	fitgge("2750","Estar", "18",2500,8000,"false");
+	fitgge("3000","Estar", "18",2800,8450,"false");
+	fitgge("3250","Estar", "18",3100,8550,"false");
+	fitgge("3500","Estar", "18",3300,8650,"false");
+	fitgge("3750","Estar", "18",3500,8650,"false");
+	fitgge("4000","Estar", "18",3800,8800,"false");
+	fitgge("4250","Estar", "18",4100,9050,"false");
+	fitgge("4500","Estar", "18",4400,9200,"false");
+	fitgge("4750","Estar", "18",4600,9650,"false");
+	fitgge("5000","Estar", "18",4800,9800,"false");
+	fitgge("5500","Estar","18",5200,10200,"false" );
+	fitgge("6000","Estar","18",5600,10600,"false" );
+}
