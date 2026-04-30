@@ -79,6 +79,7 @@ mkdir -p "$MPLCONFIGDIR"
 
 - `draw/`: AN-style control/signal-region data/MC plots using Python.
 - `sigfit/`: ROOT/RooFit signal fit macros and imported fit-result tables.
+- `bkgMCfit/`: background MC/data fit-quality plots for function checks.
 - `limit/`: final limit datacard, Combine, and limit plotting workflow.
 - `utils/`: bias-study datacard and workspace generation helpers.
 - `an_bias_study_final/`: curated bias-study plots and summary tables.
@@ -131,6 +132,37 @@ Input directories can be overridden with:
 LLGM_SIGNAL_TREE_DIR=/path/to/Analysis_SignalTree/output
 LLGM_SIGEFF_DIR=/path/to/Analysis_SigSelEffforAll/output
 LLGM_SIGFIT_OUTPUT_DIR=/path/to/output
+```
+
+## Background Fit Checks
+
+Background fit-quality macros live in `bkgMCfit/`. The imported legacy
+directory contained many generated PNG files; this repo tracks only macros,
+input lists, and a wrapper script. Outputs are ignored under `bkgMCfit/plots/`.
+
+```bash
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+cd /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src
+cmsenv
+cd tools
+
+bkgMCfit/run_bkg_fit.sh --mode mc --yearch 2017e --fitfn Dijet2
+bkgMCfit/run_bkg_fit.sh --mode data --yearch 2017e --fitfn Dijet2
+```
+
+Useful presets:
+
+```bash
+bkgMCfit/run_bkg_fit.sh --preset mc-default
+bkgMCfit/run_bkg_fit.sh --preset data-default
+bkgMCfit/run_bkg_fit.sh --preset data-full
+```
+
+Input and output locations can be overridden with:
+
+```bash
+LLGM_BKGMCFIT_INPUT_DIR=/path/to/input_lists
+LLGM_BKGMCFIT_OUTPUT_DIR=/path/to/plots
 ```
 
 ## Draw Plots

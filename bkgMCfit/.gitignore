@@ -1,0 +1,9 @@
+plots/
+*.png
+*.pdf
+*.root
+*.log
+*.so
+*.d
+*.pcm
+*_C.*
