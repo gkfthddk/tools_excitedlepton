@@ -299,14 +299,15 @@ def draw_one(variable_name: str, blind: bool, filename: str, channel: str, input
     rax.grid(True, axis="both")
 
     # ratio band from bkg
-    rel_err = []
-    for v, e in zip(bkg_vals, bkg_errs):
-        rel_err.append(0.0 if v == 0 else e / v)
+    bkg_vals_arr = np.array(bkg_vals)
+    bkg_errs_arr = np.array(bkg_errs)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel_err = np.where(bkg_vals_arr != 0, bkg_errs_arr / bkg_vals_arr, 0.0)
     _, y_rel = step_xy(edges, rel_err)
     rax.fill_between(
         x_step,
-        1.0 - np.array(y_rel),
-        1.0 + np.array(y_rel),
+        1.0 - y_rel,
+        1.0 + y_rel,
         facecolor="none",
         edgecolor="gray",
         hatch="///",
