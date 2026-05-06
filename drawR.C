@@ -8,6 +8,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -32,14 +33,14 @@ void drawR(const TString fname)
   std::cout << fname << " -> " << root_out << std::endl;
 
   int r_inj = 0;
-  int bins = 100;
+  int bins = 4000;
   double xmin = -10.0;
   double xmax = 10.0;
   if (fname.Contains("2s")) r_inj = 2;
   else if (fname.Contains("1s")) r_inj = 1;
   else if (fname.Contains("0s")) {
     r_inj = 0;
-    bins = 3000;
+    bins = 12000;
     xmin = -20.0;
     xmax = 100.0;
   }
@@ -111,8 +112,8 @@ void drawR(const TString fname)
     const Long64_t nentries = tree->GetEntries();
     for (Long64_t i = 0; i < nentries; ++i) {
       tree->GetEntry(i);
-      const double denom = 0.5 * (rHiErr + rLoErr);
-      if (denom == 0.) continue;
+      const double denom = 0.5 * (std::abs(rHiErr) + std::abs(rLoErr));
+      if (denom <= 0.) continue;
       const double pull = (r - r_inj) / denom;
       if (pull < xmin) ++n_under;
       else if (pull > xmax) ++n_over;

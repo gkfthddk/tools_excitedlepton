@@ -60,7 +60,7 @@ def load_background_seed_table(seed_path: str | None):
                 values = tuple(float(v) for v in parts[2:5])
             except ValueError:
                 continue
-            if model in {"dijet", "vv", "atlas"}:
+            if model in {"dijet", "dijet3", "vv", "atlas"}:
                 table[(mass, model)] = values
     return table
 
@@ -138,7 +138,7 @@ def dimensionless_dijet_fit_seed(seed=None):
         dijet0, dijet1 = seed[:2]
     else:
         dijet0, dijet1 = DIMENSIONLESS_DIJET_0_SEED, DIMENSIONLESS_DIJET_1_SEED
-    return dijet0, dijet1, -25.0, 5.0, -5.0, 2.0
+    return dijet0, dijet1, -100.0, 100.0, -10.0, 10.0
 
 
 def build_mass_range(min_mass: int, max_mass: int, step: int):
@@ -236,10 +236,11 @@ def build_macro(
   mllg.setBins(8750);
 """
         observable_name = "mllg"
-        if fixedmc_truth_model not in {"dijet", "vv", "atlas"}:
+        if fixedmc_truth_model not in {"dijet", "dijet3", "vv", "atlas"}:
             raise ValueError(f"Unsupported fixedMC truth model: {fixedmc_truth_model}")
         generator_map = {
             "dijet": "dijet2",
+            "dijet3": "dijet3",
             "vv": "vv2",
             "atlas": "atlas2",
         }
@@ -298,7 +299,7 @@ def build_macro(
         raise ValueError("Use only one of fixedmc_debug_simple or fixedmc_debug_multipdf")
     if fixedmc_debug_bins <= 0:
         raise ValueError("fixedmc_debug_bins must be positive")
-    canonical_models = ["dijet", "vv", "atlas"]
+    canonical_models = ["dijet", "dijet3", "vv", "atlas"]
     if fixedmc_debug_models is None:
         fixedmc_debug_models = canonical_models
     else:
@@ -310,9 +311,15 @@ def build_macro(
         dijet_formula = (
             f"pow(({observable_name}/13000.),dijet_0+dijet_1*log(({observable_name}/13000.)))"
         )
+        dijet3_formula = (
+            f"pow(({observable_name}/13000.),dijet3_0+dijet3_1*log(({observable_name}/13000.))+dijet3_2*pow(log(({observable_name}/13000.)),2))"
+        )
     else:
         dijet_formula = (
             f"pow({observable_name},dijet_0+dijet_1*log({observable_name}))"
+        )
+        dijet3_formula = (
+            f"pow({observable_name},dijet3_0+dijet3_1*log({observable_name})+dijet3_2*pow(log({observable_name}),2))"
         )
 
     signal_block = f"""  RooRealVar n("n","n",{n});
@@ -348,36 +355,78 @@ def build_macro(
 """
 
     use_stable_background_params = workspace_mode == "fixedmc"
+
+    d3_seed = seeded_model_params("dijet3", mass, background_seed_table) or seeded_model_params("dijet", mass, background_seed_table)
+    if d3_seed:
+        d3_0, d3_1 = d3_seed[0], d3_seed[1]
+        d3_2 = d3_seed[2] if len(d3_seed) > 2 else 0.0
+    else:
+        d3_0 = DIMENSIONLESS_DIJET_0_SEED if dimensionless_dijet else RAW_DIJET_0_SEED
+        d3_1 = DIMENSIONLESS_DIJET_1_SEED if dimensionless_dijet else RAW_DIJET_1_SEED
+        d3_2 = 0.0
+
     if dimensionless_dijet:
         dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dimensionless_dijet_fit_seed(seeded_model_params("dijet", mass, background_seed_table))
         stable_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{dijet_fit_0_seed:.6f},{dijet_fit_0_min:.1f},{dijet_fit_0_max:.1f});
   RooRealVar dijet_1("dijet_1","dijet_1",{dijet_fit_1_seed:.6f},{dijet_fit_1_min:.1f},{dijet_fit_1_max:.1f});
 """
+        stable_dijet3_param_block = f"""  RooRealVar dijet3_0("dijet3_0","dijet3_0",{d3_0:.6f},-100.0,100.0);
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",{d3_1:.6f},-10.0,10.0);
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",{d3_2:.6f},-5.0,5.0);
+"""
         default_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{DIMENSIONLESS_DIJET_0_SEED:.6f},-100,100);
   RooRealVar dijet_1("dijet_1","dijet_1",{DIMENSIONLESS_DIJET_1_SEED:.6f},-10,10);
 """
+        default_dijet3_param_block = f"""  RooRealVar dijet3_0("dijet3_0","dijet3_0",{DIMENSIONLESS_DIJET_0_SEED:.6f},-100,100);
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",{DIMENSIONLESS_DIJET_1_SEED:.6f},-10,10);
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",0.0,-10,10);
+"""
         fixed_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{DIMENSIONLESS_DIJET_0_SEED:.6f});
   RooRealVar dijet_1("dijet_1","dijet_1",{DIMENSIONLESS_DIJET_1_SEED:.6f});
+"""
+        fixed_dijet3_param_block = f"""  RooRealVar dijet3_0("dijet3_0","dijet3_0",{d3_0:.6f});
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",{d3_1:.6f});
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",{d3_2:.6f});
 """
     else:
         stable_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{RAW_DIJET_0_SEED:.1f},5,20);
   RooRealVar dijet_1("dijet_1","dijet_1",{RAW_DIJET_1_SEED:.3f},-5,0.0);
 """
+        stable_dijet3_param_block = f"""  RooRealVar dijet3_0("dijet3_0","dijet3_0",{d3_0:.6f},5,20);
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",{d3_1:.6f},-5,0.0);
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",{d3_2:.6f},-2.0,2.0);
+"""
         default_dijet_param_block = """  RooRealVar dijet_0("dijet_0","dijet_0",10,0,100);
   RooRealVar dijet_1("dijet_1","dijet_1",-1,-10,10);
+"""
+        default_dijet3_param_block = """  RooRealVar dijet3_0("dijet3_0","dijet3_0",10,0,100);
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",-1,-10,10);
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",0.0,-10,10);
 """
         fixed_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{RAW_DIJET_0_SEED:.1f});
   RooRealVar dijet_1("dijet_1","dijet_1",{RAW_DIJET_1_SEED:.3f});
 """
+        fixed_dijet3_param_block = f"""  RooRealVar dijet3_0("dijet3_0","dijet3_0",{d3_0:.6f});
+  RooRealVar dijet3_1("dijet3_1","dijet3_1",{d3_1:.6f});
+  RooRealVar dijet3_2("dijet3_2","dijet3_2",{d3_2:.6f});
+"""
     stable_vv_param_block = format_vv_param_block(seeded_model_params("vv", mass, background_seed_table))
     stable_atlas_param_block = format_atlas_param_block(seeded_model_params("atlas", mass, background_seed_table))
     old_truth_uses_fixed_dijet = old_230614_style and fixedmc_truth_model == "dijet"
+    old_truth_uses_fixed_dijet3 = old_230614_style and fixedmc_truth_model == "dijet3"
     old_dijet_param_block = (
         fixed_dijet_param_block
         if old_truth_uses_fixed_dijet
         else stable_dijet_param_block
         if use_stable_background_params
         else default_dijet_param_block
+    )
+    old_dijet3_param_block = (
+        fixed_dijet3_param_block
+        if old_truth_uses_fixed_dijet3
+        else stable_dijet3_param_block
+        if use_stable_background_params
+        else default_dijet3_param_block
     )
     if old_230614_style and fixedmc_truth_model == "vv":
         old_vv_param_block = stable_vv_param_block
@@ -418,6 +467,8 @@ def build_macro(
             background_block_map = {
                 "dijet": f"""{old_dijet_param_block}  RooGenericPdf background("background","background","{dijet_formula}",RooArgSet({observable_name},dijet_0,dijet_1));
 """,
+                "dijet3": f"""{old_dijet3_param_block}  RooGenericPdf background("background","background","{dijet3_formula}",RooArgSet({observable_name},dijet3_0,dijet3_1,dijet3_2));
+""",
                 "vv": f"""{old_vv_param_block}  RooGenericPdf background("background","background","{vv_formula}",RooArgSet({observable_name},vv_0,vv_1,vv_2));
 """,
                 "atlas": f"""{old_atlas_param_block}  RooGenericPdf background("background","background","{atlas_formula}",RooArgSet({observable_name},atlas_0,atlas_1,atlas_2));
@@ -426,6 +477,8 @@ def build_macro(
         else:
             background_block_map = {
                 "dijet": f"""{stable_dijet_param_block}  RooGenericPdf background("background","background","{dijet_formula}",RooArgSet({observable_name},dijet_0,dijet_1));
+""",
+                "dijet3": f"""{stable_dijet3_param_block}  RooGenericPdf background("background","background","{dijet3_formula}",RooArgSet({observable_name},dijet3_0,dijet3_1,dijet3_2));
 """,
                 "vv": f"""{stable_vv_param_block}
   RooGenericPdf background("background","background","pow(1-({observable_name}/13000.),vv_0)/pow(({observable_name}/13000.),vv_1+vv_2*log(({observable_name}/13000.)))",RooArgSet({observable_name},vv_0,vv_1,vv_2));
@@ -479,6 +532,8 @@ def build_macro(
             pdf_defs = {
                 "dijet": f"""{old_dijet_param_block}  RooGenericPdf dijet2("dijet2","dijet2","{dijet_formula}",RooArgSet({observable_name},dijet_0,dijet_1));
 """,
+                "dijet3": f"""{old_dijet3_param_block}  RooGenericPdf dijet3("dijet3","dijet3","{dijet3_formula}",RooArgSet({observable_name},dijet3_0,dijet3_1,dijet3_2));
+""",
                 "vv": f"""{vv_param_block}
   RooGenericPdf vv2("vv2","vv2","{vv_formula}",RooArgSet({observable_name},vv_0,vv_1,vv_2));
 """,
@@ -489,6 +544,8 @@ def build_macro(
         else:
             pdf_defs = {
                 "dijet": f"""{stable_dijet_param_block if use_stable_background_params else default_dijet_param_block}  RooGenericPdf dijet2("dijet2","dijet2","{dijet_formula}",RooArgSet({observable_name},dijet_0,dijet_1));
+""",
+                "dijet3": f"""{stable_dijet3_param_block if use_stable_background_params else default_dijet3_param_block}  RooGenericPdf dijet3("dijet3","dijet3","{dijet3_formula}",RooArgSet({observable_name},dijet3_0,dijet3_1,dijet3_2));
 """,
                 "vv": f"""{vv_param_block}
   RooGenericPdf vv2("vv2","vv2","pow(1-({observable_name}/13000.),vv_0)/pow(({observable_name}/13000.),vv_1+vv_2*log(({observable_name}/13000.)))",RooArgSet({observable_name},vv_0,vv_1,vv_2));
@@ -501,7 +558,7 @@ def build_macro(
         fit_lines = []
         add_lines = []
         for model in fixedmc_debug_models:
-            pdf_name = {"dijet": "dijet2", "vv": "vv2", "atlas": "atlas2"}[model]
+            pdf_name = {"dijet": "dijet2", "dijet3": "dijet3", "vv": "vv2", "atlas": "atlas2"}[model]
             if prefit_background_pdfs:
                 fit_lines.append(f"  {pdf_name}.fitTo(*data);")
             add_lines.append(f"  mypdfs.add({pdf_name});")
@@ -589,7 +646,7 @@ def main():
     )
     parser.add_argument(
         "--fixedmc-truth-model",
-        choices=["dijet", "vv", "atlas"],
+        choices=["dijet", "dijet3", "vv", "atlas"],
         default="dijet",
         help="Truth model used to generate the workspace pseudo-data in fixedmc mode",
     )

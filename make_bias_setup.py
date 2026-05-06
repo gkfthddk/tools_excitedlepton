@@ -274,6 +274,8 @@ def parse_rate_overrides(text: str):
 def default_truth_aware_models(truth_model: str):
     if truth_model in {"vv", "atlas"}:
         return ["vv", "atlas"]
+    if truth_model == "dijet3":
+        return ["dijet3", "vv", "atlas"]
     return ["dijet", "vv", "atlas"]
 
 
@@ -291,7 +293,7 @@ def build_mass_test_script(
     num_toys: int,
     fixedmc_use_old_230614_settings: bool,
 ) -> str:
-    label_map = {"dijet": "Dijet", "vv": "VV", "atlas": "Atlas"}
+    label_map = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atlas"}
     compare_macro = '${SCRIPT_DIR}/../compare_fitdiag_shapes.C'
     fitdiag_opts = (
         "--cminPreScan "
@@ -405,7 +407,8 @@ def build_mass_test_script(
         return "\n".join(lines) + "\n"
 
     truth_label = fixedmc_truth_model if workspace_mode == "fixedmc" else "dijet"
-    truth_index = {"dijet": 0, "vv": 1, "atlas": 2}[truth_label]
+    active_models = fixedmc_debug_models if fixedmc_debug_models else (["dijet3", "vv", "atlas"] if truth_label == "dijet3" else ["dijet", "vv", "atlas"])
+    truth_index = active_models.index(truth_label) if truth_label in active_models else 0
     toy_name = f"{tag}_{truth_label}_${{EXPECT_SIGNAL}}s${{MASS}}"
     if fixedmc_use_old_230614_settings:
         rmin_expr = '"-5"; if [[ "${EXPECT_SIGNAL}" == "0" ]]; then RMIN="0"; fi'
@@ -424,9 +427,9 @@ def build_mass_test_script(
         f'RMIN={rmin_expr}',
         f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,myIndex=-1 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log',
     ])
-    alt_models = [model for model in ["dijet", "vv", "atlas"] if model != truth_label]
+    alt_models = [model for model in active_models if model != truth_label]
     for model in alt_models:
-        idx = {"dijet": 0, "vv": 1, "atlas": 2}[model]
+        idx = active_models.index(model)
         label = label_map[model]
         lines.append(
             f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} 2>&1 | tee fit_{model}_debug.log'
@@ -572,7 +575,7 @@ def main():
     )
     parser.add_argument(
         "--fixedmc-truth-model",
-        choices=["dijet", "vv", "atlas"],
+        choices=["dijet", "dijet3", "vv", "atlas"],
         default="dijet",
         help="Truth model used to generate pseudo-data inside the workspace in fixedmc mode",
     )
@@ -736,8 +739,8 @@ def main():
         if args.truth_aware_default_models:
             args.fixedmc_debug_models = ",".join(default_truth_aware_models(args.fixedmc_truth_model))
         else:
-            args.fixedmc_debug_models = "dijet,vv,atlas"
-    canonical_models = ["dijet", "vv", "atlas"]
+            args.fixedmc_debug_models = "dijet3,vv,atlas" if args.fixedmc_truth_model == "dijet3" else "dijet,vv,atlas"
+    canonical_models = ["dijet", "dijet3", "vv", "atlas"]
     fixedmc_debug_models = []
     for model in [part.strip() for part in args.fixedmc_debug_models.split(",") if part.strip()]:
         if model not in canonical_models:

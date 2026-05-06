@@ -34,7 +34,7 @@ TString inferLabelFromPath(const char *path) {
   TString base = gSystem->BaseName(p);
   base.ReplaceAll(".root", "");
 
-  const char *known[] = {"Envelope", "Atlas", "VV", "Dijet"};
+  const char *known[] = {"Envelope", "Atlas", "VV", "Dijet3", "Dijet"};
   for (const char *name : known) {
     if (base.EndsWith(name)) return TString(name);
   }

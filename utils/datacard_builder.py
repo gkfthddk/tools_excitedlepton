@@ -5,7 +5,9 @@ from pathlib import Path
 
 
 EXTRA_HIGH_MASSES = [5500, 6000]
-MODEL_LABELS = {"dijet": "Dijet", "vv": "VV", "atlas": "Atlas"}
+MODEL_LABELS = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atlas"}
+DEFAULT_MODELS = ["dijet", "vv", "atlas"]
+SUPPORTED_MODELS = ["dijet", "dijet3", "vv", "atlas"]
 FITDIAG_COMMON_ARGS = (
     "--cminPreScan "
     "--cminPreFit 1 "
@@ -13,6 +15,9 @@ FITDIAG_COMMON_ARGS = (
     "--cminDefaultMinimizerStrategy=0 "
     "--cminFallbackAlgo Minuit2,Simplex,0:0.1 "
     "--X-rtd MINIMIZER_freezeDisassociatedParams"
+)
+FITDIAG_ENVELOPE_ARGS = FITDIAG_COMMON_ARGS.replace(
+    " --X-rtd MINIMIZER_freezeDisassociatedParams", ""
 )
 XSEC_LO_PB_BY_MASS = {
     250: 2.40e-2,
@@ -92,10 +97,15 @@ def write_executable(path: Path, content: str):
 
 
 def normalize_model_list(models, default=None):
-    canonical_models = ["dijet", "vv", "atlas"]
     if models is None:
-        models = default or canonical_models
-    return [model for model in canonical_models if model in models]
+        models = default or DEFAULT_MODELS
+    seen = set()
+    normalized = []
+    for model in models:
+        if model in SUPPORTED_MODELS and model not in seen:
+            normalized.append(model)
+            seen.add(model)
+    return normalized
 
 
 def write_helper_scripts(
@@ -244,6 +254,8 @@ def build_card(
         tail_lines = []
         if "dijet" in multipdf_models:
             tail_lines.extend(["dijet_0 flatParam", "dijet_1 flatParam"])
+        if "dijet3" in multipdf_models:
+            tail_lines.extend(["dijet3_0 flatParam", "dijet3_1 flatParam", "dijet3_2 flatParam"])
         if "vv" in multipdf_models:
             tail_lines.extend(["vv_0    flatParam", "vv_1    flatParam", "vv_2    flatParam"])
         if "atlas" in multipdf_models:
@@ -256,6 +268,7 @@ def build_card(
             syst_block = ""
         tail_map = {
             "dijet": ["dijet_0 flatParam", "dijet_1 flatParam"],
+            "dijet3": ["dijet3_0 flatParam", "dijet3_1 flatParam", "dijet3_2 flatParam"],
             "vv": ["vv_0 flatParam", "vv_1 flatParam", "vv_2 flatParam"],
             "atlas": ["atlas_0 flatParam", "atlas_1 flatParam", "atlas_2 flatParam"],
         }
@@ -570,11 +583,10 @@ def build_fitdiag_script(
                         env_out = f"fitDiagnostics{base}Envelope.root"
                         env_cmd = (
                             f'combine {card} -M FitDiagnostics '
-                            f'--setParameters r=0,myIndex=-1 '
+                            f'--setParameters r=0,pdf_index=0 '
                             f'--toysFile "${{TOYS_FILE}}" '
                             f'-t {num_toys} --rMin {rmin} --rMax 10 '
-                            f'--freezeParameters pdf_index '
-                            f'{FITDIAG_COMMON_ARGS} '
+                            f'{FITDIAG_ENVELOPE_ARGS} '
                             f'-n {base}Envelope'
                         )
                         lines.append(f'  if [[ -s "{env_out}" ]]; then')
@@ -650,7 +662,7 @@ fi
 RMIN=0
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
-if [[ -s "${{FITDIAG_OUT}}" ]]; then
+if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
   echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
   exit 0
 fi
@@ -702,14 +714,19 @@ fi
 
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
-if [[ -s "${{FITDIAG_OUT}}" ]]; then
+if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
   echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
   exit 0
 fi
 FULL_SET_PARAM="r=0,${{SET_PARAM}}"
 FREEZE_ARGS="--freezeParameters pdf_index"
-echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters ${{FULL_SET_PARAM}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 ${{FREEZE_ARGS}} {FITDIAG_COMMON_ARGS} -n ${{BASE}}${{LABEL}}"
-combine "${{CARD}}" -M FitDiagnostics --setParameters "${{FULL_SET_PARAM}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 ${{FREEZE_ARGS}} {FITDIAG_COMMON_ARGS} -n "${{BASE}}${{LABEL}}"
+FITDIAG_ARGS="{FITDIAG_COMMON_ARGS}"
+if [[ "${{LABEL}}" == "Envelope" ]]; then
+  FREEZE_ARGS=""
+  FITDIAG_ARGS="{FITDIAG_ENVELOPE_ARGS}"
+fi
+echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters ${{FULL_SET_PARAM}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n ${{BASE}}${{LABEL}}"
+combine "${{CARD}}" -M FitDiagnostics --setParameters "${{FULL_SET_PARAM}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n "${{BASE}}${{LABEL}}"
 """
 
 
@@ -736,7 +753,7 @@ def build_fitdiag_jobs(
             debug_multipdf_models = ["dijet", "vv", "atlas"]
         fit_specs = []
         if not debug_no_envelope:
-            fit_specs.append(("Envelope", "myIndex=-1"))
+            fit_specs.append(("Envelope", "pdf_index=0"))
         fit_specs.extend((MODEL_LABELS[model], f"pdf_index={idx}") for idx, model in enumerate(debug_multipdf_models))
         model_fit_map = {"dijet": fit_specs, "vv": fit_specs, "atlas": fit_specs}
         models = [debug_truth_model]
@@ -744,7 +761,7 @@ def build_fitdiag_jobs(
         truth_only_multipdf_models = normalize_model_list(truth_only_multipdf_models)
         fit_specs = []
         if len(truth_only_multipdf_models) > 1:
-            fit_specs.append(("Envelope", "myIndex=-1"))
+            fit_specs.append(("Envelope", "pdf_index=0"))
         fit_specs.extend(
             (MODEL_LABELS[model], f"pdf_index={idx}")
             for idx, model in enumerate(truth_only_multipdf_models)
@@ -754,9 +771,9 @@ def build_fitdiag_jobs(
         models = [truth_only_model]
     else:
         model_fit_map = {
-            "dijet": [("Envelope", "myIndex=-1"), ("VV", "pdf_index=1"), ("Atlas", "pdf_index=2")],
-            "vv": [("Envelope", "myIndex=-1"), ("Dijet", "pdf_index=0"), ("Atlas", "pdf_index=2")],
-            "atlas": [("Envelope", "myIndex=-1"), ("Dijet", "pdf_index=0"), ("VV", "pdf_index=1")],
+            "dijet": [("Envelope", "pdf_index=0"), ("VV", "pdf_index=1"), ("Atlas", "pdf_index=2")],
+            "vv": [("Envelope", "pdf_index=0"), ("Dijet", "pdf_index=0"), ("Atlas", "pdf_index=2")],
+            "atlas": [("Envelope", "pdf_index=0"), ("Dijet", "pdf_index=0"), ("VV", "pdf_index=1")],
         }
         models = list(model_fit_map.keys())
     expecteds = [2, 1, 0]
@@ -814,6 +831,7 @@ def build_makelist_script(tag, simple_background_model=None, debug_truth_model=N
                 f'! -name \'*_debug.root\' '
                 f'! -name \'*_s1.root\' '
                 f'! -name \'*_s1_nohesse.root\' '
+                f'! -name \'*_test.root\' '
                 f'! -name \'*_nohesse.root\' | sort > {list_name}'
             )
     lines.append("")
@@ -848,6 +866,7 @@ def build_drawrexe_script(tag, simple_background_model=None, debug_truth_model=N
                 f'! -name \'*_debug.root\' '
                 f'! -name \'*_s1.root\' '
                 f'! -name \'*_s1_nohesse.root\' '
+                f'! -name \'*_test.root\' '
                 f'! -name \'*_nohesse.root\' | sort > {list_name}'
             )
             lines.append(f'root -b -q -l \'../drawR.C("{list_name}")\'')

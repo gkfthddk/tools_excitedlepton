@@ -144,7 +144,7 @@ void medianpull_forEXONH(const TString fname)
 		if (massesByModel.find(modelName) == massesByModel.end()) modelOrder.push_back(modelName);
 		Double_t median = 0.;
 		hist->GetQuantiles(1, &median, &q);
-		const Double_t err = hist->GetStdDev() / sqrt(1000.);
+		const Double_t err = hist->GetEntries() > 0 ? hist->GetStdDev() / sqrt(hist->GetEntries()) : 0.;
 		massesByModel[modelName].push_back(massValue);
 		mediansByModel[modelName].push_back(median);
 		errorsByModel[modelName].push_back(err);
