@@ -1,0 +1,76 @@
+import pytest
+from pathlib import Path
+from utils.workspace_builder import parse_fixedmc_yields
+
+def test_parse_fixedmc_yields_valid(tmp_path):
+    """Test with a standard valid file including comments and empty lines."""
+    yields_file = tmp_path / "yields.txt"
+    content = (
+        "# Yields for fixed MC\n"
+        "250 423\n"
+        "500 120\n"
+        "\n"
+        "  # Indented comment\n"
+        "750 85.6\n"  # Should be rounded to 86
+        "1000 50.4\n" # Should be rounded to 50
+        " 1250  40 \n" # Extra spaces
+    )
+    yields_file.write_text(content)
+
+    expected = {
+        250: 423,
+        500: 120,
+        750: 86,
+        1000: 50,
+        1250: 40
+    }
+
+    assert parse_fixedmc_yields(yields_file) == expected
+
+def test_parse_fixedmc_yields_empty(tmp_path):
+    """Test with an empty file or a file with only comments."""
+    yields_file = tmp_path / "empty.txt"
+    yields_file.write_text("# Just comments\n\n   \n")
+
+    assert parse_fixedmc_yields(yields_file) == {}
+
+def test_parse_fixedmc_yields_insufficient_parts(tmp_path):
+    """Test that lines with less than 2 parts are skipped."""
+    yields_file = tmp_path / "incomplete.txt"
+    content = (
+        "250 423\n"
+        "500\n"      # Only one part
+        " \n"        # Empty
+        "750 86\n"
+    )
+    yields_file.write_text(content)
+
+    expected = {
+        250: 423,
+        750: 86
+    }
+
+    assert parse_fixedmc_yields(yields_file) == expected
+
+def test_parse_fixedmc_yields_invalid_numeric(tmp_path):
+    """Test that invalid numeric values raise ValueError."""
+    yields_file = tmp_path / "invalid.txt"
+    yields_file.write_text("mass yield\n") # Non-numeric
+
+    with pytest.raises(ValueError):
+        parse_fixedmc_yields(yields_file)
+
+def test_parse_fixedmc_yields_float_mass(tmp_path):
+    """Test that floating point mass is handled correctly (cast to int)."""
+    yields_file = tmp_path / "float_mass.txt"
+    yields_file.write_text("250.0 100\n250.9 200\n")
+
+    # int(float("250.0")) -> 250
+    # int(float("250.9")) -> 250 (truncation by int())
+    # So 250 will be overwritten by 200
+
+    expected = {
+        250: 200
+    }
+
+    assert parse_fixedmc_yields(yields_file) == expected
