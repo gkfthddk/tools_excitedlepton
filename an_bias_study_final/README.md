@@ -51,10 +51,8 @@ python3 make_bias_setup.py \
   --channel e \
   --workspace-mode fixedmc \
   --fixedmc-truth-model dijet \
-  --fixedmc-debug-multipdf \
   --fixedmc-use-old-230614-settings \
   --safe-background-functions \
-  --dimensionless-dijet \
   --out-dir workspaces_2018e_fixedmc_dijet_seedtable_final_setup \
   --workspace-dir-prefix ../ \
   --num-toys 100
@@ -72,7 +70,7 @@ Key options:
 - `--fixedmc-debug-models dijet,vv,atlas`: optional explicit list of fit models. If omitted, all three are used.
 - `--fixedmc-use-old-230614-settings`: matches the old 2018e bias-study signal-rate and fit-range conventions. It sets the fixedMC yield to 659 and uses the nominal `sigseleff` signal rates.
 - `--safe-background-functions`: uses scaled safe forms for `vv` and `atlas`; this is the default and should be kept.
-- `--dimensionless-dijet`: uses `mllg/13000` in the Dijet formula. This is part of the final stabilized setup.
+- `--dimensionless-dijet`: uses `mllg/13000` in the Dijet formula. This is the default for the final stabilized setup.
 - `--background-seed-file`: optional explicit seed table. If omitted, the default path is `seed_tables/2018e_dimensionless_background_seeds.tsv`.
 - `--num-toys 100`: number of toys for both `GenerateOnly` and `FitDiagnostics`.
 - `--min-mass`, `--max-mass`, `--step`: mass grid controls. The script also includes the extra high masses 5500 and 6000.

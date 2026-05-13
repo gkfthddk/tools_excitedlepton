@@ -17,6 +17,7 @@ txt/
 17edijet*
 scan_*.pdf
 scan_*.png
+workspace
 workspaces_*/
 workspaces_*/condor_logs/
 workspaces_*/fitdiag/
@@ -25,6 +26,10 @@ workspaces_*/workspace*.root
 workspaces_*/higgsCombine*.root
 workspaces_*/roostats-*.root
 workspaces_*/workflow.dag.*
+
+# Allow flexible naming for bias-study setup directories
+test_*/
+bias_*/
 
 # Keep curated AN outputs and lightweight setup/configuration files trackable.
 !an_bias_study_final/**/*.png

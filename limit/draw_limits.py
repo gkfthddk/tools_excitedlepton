@@ -60,6 +60,18 @@ def get_quantile_value(qmap, target, tol=1e-3):
     return None
 
 
+# Theory curve provenance:
+#
+# These arrays are imported from the legacy
+# /u/user/yulee/llgm/CMSSW_10_6_27/src/tools/draw_limits.py script.
+# That script documents them only as curves from legacy DrawLimits_noObs macros.
+# No standalone source table, generator card, PDF/k-factor recipe, or AN note
+# reference is currently tracked in this repository.
+#
+# Units are fb, matching the plot y-axis. The "230621" set is the default
+# because it was the default in the imported legacy workflow. Treat the exact
+# PDF set, LO/NLO status, and k-factor application as unverified until the
+# original DrawLimits_noObs macro or production note is recovered.
 def theory_curves_nnpdf31_eeg():
     masses = [250, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000]
     xsecsml = [
@@ -332,7 +344,10 @@ def main():
     parser.add_argument(
         "--include-theory",
         action="store_true",
-        help="Draw theory curve(s) from DrawLimits_noObs macros.",
+        help=(
+            "Draw hardcoded legacy theory curve(s) copied from DrawLimits_noObs "
+            "tables; source/k-factor status is documented in this file."
+        ),
     )
     parser.add_argument(
         "--theory-set",

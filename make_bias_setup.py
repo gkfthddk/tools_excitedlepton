@@ -52,7 +52,7 @@ def default_paths(year_full: str, channel: str):
         "lep": lep,
         "workspace_prefix": f"workspace{year_short}{lep}",
         "sigfit": f"/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_src/SignalFit/230220mllg{year_short}{lep}fitResult.txt",
-        "sigseleff": f"/u/user/yulee/llgm/CMSSW_10_6_27/src/bokim_Combined/MyDataCards2/MakeInputFiles/sigseleff{year_full}{channel}_pdfsyst.txt",
+        "sigseleff": f"/u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/txt/sigseleff{year_full}{channel}_pdfsyst.txt",
         "data": f"/u/user/yulee/llgm/CMSSW_10_6_27/src/dataset/{data_tag}",
         "out_dir_data": f"workspaces_{year_full}{channel}",
     }
@@ -172,7 +172,7 @@ def write_workspace_condor_helpers(
             [
                 "universe = vanilla",
                 f"executable = {job_script}",
-                f"batch_name = bias_workspace_{setup_name}_$(MASS)",
+                f"batch_name = ws_{setup_name}_m$(MASS)",
                 "arguments = $(MASS) $(MACRO)",
                 f"output = {out_dir}/condor_logs/workspace_$(MASS).out",
                 f"error = {out_dir}/condor_logs/workspace_$(MASS).err",
@@ -193,6 +193,23 @@ def write_workspace_condor_helpers(
 def write_condor_dag_helpers(out_dir: Path):
     out_dir = out_dir.resolve()
     setup_name = out_dir.name
+    submit_workflow = out_dir / "submit_workflow.sh"
+    write_executable(
+        submit_workflow,
+        "\n".join(
+            [
+                "#!/usr/bin/env bash",
+                "set -euo pipefail",
+                'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+                f'BATCH_NAME="bias_{setup_name}"',
+                "",
+                'cd "${SCRIPT_DIR}"',
+                'condor_submit_dag -batch-name "${BATCH_NAME}" workflow.dag "$@"',
+                "",
+            ]
+        )
+        + "\n",
+    )
     postprocess_job = out_dir / "run_postprocess_job.sh"
     write_executable(
         postprocess_job,
@@ -222,7 +239,7 @@ def write_condor_dag_helpers(out_dir: Path):
             [
                 "universe = vanilla",
                 f"executable = {postprocess_job}",
-                f"batch_name = bias_postprocess_{setup_name}",
+                f"batch_name = post_{setup_name}",
                 f"output = {out_dir}/condor_logs/postprocess.out",
                 f"error = {out_dir}/condor_logs/postprocess.err",
                 f"log = {out_dir}/condor_logs/postprocess.log",
@@ -253,7 +270,7 @@ def write_condor_dag_helpers(out_dir: Path):
         )
     )
 
-    return dag_path, postprocess_job, postprocess_sub
+    return dag_path, postprocess_job, postprocess_sub, submit_workflow
 
 
 def parse_rate_overrides(text: str):
@@ -343,7 +360,7 @@ def build_mass_test_script(
             '  TOYS_FILE="${ALT_TOYS}"',
             "fi",
             'echo "[3/3] Running FitDiagnostics"',
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} 2>&1 | tee fit_{fixedmc_truth_model}_debug.log',
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} > fit_{fixedmc_truth_model}_debug.log 2>&1',
         ])
         return "\n".join(lines) + "\n"
 
@@ -364,7 +381,7 @@ def build_mass_test_script(
         ])
         if not fixedmc_debug_no_envelope:
             lines.append(
-                f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,myIndex=-1 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log'
+                f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,myIndex=-1 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope > fit_envelope_debug.log 2>&1'
             )
         compare_files = []
         compare_labels = []
@@ -432,7 +449,7 @@ def build_mass_test_script(
         idx = active_models.index(model)
         label = label_map[model]
         lines.append(
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} 2>&1 | tee fit_{model}_debug.log'
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} > fit_{model}_debug.log 2>&1'
         )
     return "\n".join(lines) + "\n"
 
@@ -642,13 +659,13 @@ def main():
     parser.add_argument(
         "--dimensionless-dijet",
         action="store_true",
-        help="Use m/13000 in the Dijet formula as an exploratory option",
+        help="Use m/13000 in the Dijet formula for numerical stability (default)",
     )
     parser.add_argument(
         "--raw-dijet",
         action="store_false",
         dest="dimensionless_dijet",
-        help="Use the old raw Dijet formula (default)",
+        help="LEGACY: use the old raw Dijet formula instead of the dimensionless version",
     )
     parser.add_argument(
         "--fixedmc-signal-model",
@@ -721,7 +738,7 @@ def main():
         action="store_true",
         help="Apply the mass-dependent LO cross section table in pb to the signal rate column from sigseleff*.txt",
     )
-    parser.set_defaults(safe_background_functions=True, dimensionless_dijet=False)
+    parser.set_defaults(safe_background_functions=True, dimensionless_dijet=True)
     args = parser.parse_args()
     if args.fixedmc_baseline and args.workspace_mode != "fixedmc":
         parser.error("--fixedmc-baseline is only valid with --workspace-mode fixedmc")
@@ -829,7 +846,7 @@ def main():
         out_dir,
         macro_paths,
     )
-    workflow_dag_path, postprocess_job_script, postprocess_sub_path = write_condor_dag_helpers(out_dir)
+    workflow_dag_path, postprocess_job_script, postprocess_sub_path, submit_workflow_script = write_condor_dag_helpers(out_dir)
 
     card_masses = generate_datacards(
         out_dir,
@@ -890,6 +907,7 @@ def main():
     print(f"Workspace condor jobs: {workspace_jobs_path}")
     print(f"Workspace condor submit: {workspace_sub_path}")
     print(f"Workflow DAG: {workflow_dag_path}")
+    print(f"Workflow submit helper: {submit_workflow_script}")
     print(f"Postprocess condor wrapper: {postprocess_job_script}")
     print(f"Postprocess condor submit: {postprocess_sub_path}")
     print(f"Toy runner: {out_dir / 'run_toys.sh'}")

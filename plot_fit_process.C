@@ -25,6 +25,7 @@
 #include "RooWorkspace.h"
 
 #include <fstream>
+#include <cmath>
 #include <iostream>
 #include <algorithm>
 #include <cctype>
@@ -139,6 +140,22 @@ std::string format_model_params(RooWorkspace *w, const TString &model_name) {
   return os.str();
 }
 
+void assign_fit_result_to_workspace(RooWorkspace *w, const RooFitResult *fr) {
+  if (!w || !fr) return;
+  const RooArgList &finals = fr->floatParsFinal();
+  w->allVars().assign(finals);
+}
+
+double get_fit_result_value(const RooFitResult *fr, const char *name, double fallback = 0.0) {
+  if (!fr || !name) return fallback;
+  const RooArgList &finals = fr->floatParsFinal();
+  RooAbsArg *arg = finals.find(name);
+  if (!arg) return fallback;
+  RooRealVar *var = dynamic_cast<RooRealVar *>(arg);
+  if (!var) return fallback;
+  return var->getVal();
+}
+
 int find_problem_entry(TTree *tree, double r_threshold = 0.5, bool choose_largest_r = true) {
   if (!tree) return -1;
 
@@ -182,6 +199,44 @@ int find_problem_entry(TTree *tree, double r_threshold = 0.5, bool choose_larges
   return best_entry;
 }
 
+int find_most_biased_entry(TTree *tree, double target_r = 1.0, double r_threshold = 0.5) {
+  if (!tree) return -1;
+
+  double r = 0.0;
+  tree->SetBranchStatus("*", 0);
+  tree->SetBranchStatus("r", 1);
+  tree->SetBranchAddress("r", &r);
+
+  int best_entry = -1;
+  double best_delta = -std::numeric_limits<double>::infinity();
+
+  const Long64_t nentries = tree->GetEntries();
+  for (Long64_t i = 0; i < nentries; ++i) {
+    tree->GetEntry(i);
+    if (r <= r_threshold) continue;
+    const double delta = std::fabs(r - target_r);
+    if (delta > best_delta) {
+      best_delta = delta;
+      best_entry = static_cast<int>(i);
+    }
+  }
+
+  if (best_entry < 0) {
+    best_delta = -std::numeric_limits<double>::infinity();
+    for (Long64_t i = 0; i < nentries; ++i) {
+      tree->GetEntry(i);
+      const double delta = std::fabs(r - target_r);
+      if (delta > best_delta) {
+        best_delta = delta;
+        best_entry = static_cast<int>(i);
+      }
+    }
+  }
+
+  tree->SetBranchStatus("*", 1);
+  return best_entry;
+}
+
 std::vector<std::pair<double, int>> find_top_problem_entries(TTree *tree, int n_to_draw = 3, double r_threshold = 0.5) {
   std::vector<std::pair<double, int>> values;
   if (!tree || n_to_draw <= 0) return values;
@@ -205,6 +260,41 @@ std::vector<std::pair<double, int>> find_top_problem_entries(TTree *tree, int n_
 
   std::sort(values.begin(), values.end(),
             [](const std::pair<double, int> &a, const std::pair<double, int> &b) { return a.first > b.first; });
+  if ((int)values.size() > n_to_draw) values.resize(n_to_draw);
+
+  tree->SetBranchStatus("*", 1);
+  return values;
+}
+
+std::vector<std::pair<double, int>> find_top_biased_entries(TTree *tree,
+                                                            int n_to_draw = 3,
+                                                            double target_r = 1.0,
+                                                            double r_threshold = -1e9) {
+  std::vector<std::pair<double, int>> values;
+  if (!tree || n_to_draw <= 0) return values;
+
+  double r = 0.0;
+  tree->SetBranchStatus("*", 0);
+  tree->SetBranchStatus("r", 1);
+  tree->SetBranchAddress("r", &r);
+
+  const Long64_t nentries = tree->GetEntries();
+  for (Long64_t i = 0; i < nentries; ++i) {
+    tree->GetEntry(i);
+    if (r > r_threshold) values.emplace_back(std::fabs(r - target_r), static_cast<int>(i));
+  }
+  if (values.empty()) {
+    for (Long64_t i = 0; i < nentries; ++i) {
+      tree->GetEntry(i);
+      values.emplace_back(std::fabs(r - target_r), static_cast<int>(i));
+    }
+  }
+
+  std::sort(values.begin(), values.end(),
+            [](const std::pair<double, int> &a, const std::pair<double, int> &b) {
+              if (a.first != b.first) return a.first > b.first;
+              return a.second < b.second;
+            });
   if ((int)values.size() > n_to_draw) values.resize(n_to_draw);
 
   tree->SetBranchStatus("*", 1);
@@ -288,7 +378,9 @@ void plot_fit_process(const char *workspace_path,
                       const char *fitdiag_path,
                       int toy_index = 1,
                       const char *card_path = "",
-                      const char *out_png = "fit_process.png") {
+                      const char *out_png = "fit_process.png",
+                      double selected_r = -1.0,
+                      double selected_target_r = -1.0) {
   gStyle->SetOptStat(0);
 
   TFile wfile(workspace_path, "READ");
@@ -336,6 +428,11 @@ void plot_fit_process(const char *workspace_path,
       {"Atlas", "atlas2", kGreen + 2},
   };
 
+  const double fitdiag_r = selected_r >= 0. ? selected_r : get_fit_result_value(fit_s, "r", 0.0);
+  const double fitdiag_nsig = std::max(0.0, fitdiag_r * signal_rate);
+  const double fitdiag_nbkg_s = std::max(0.0, get_fit_result_value(fit_s, "shapeBkg_background_mmg__norm", toy_entries));
+  const double fitdiag_nbkg_b = std::max(0.0, get_fit_result_value(fit_b, "shapeBkg_background_mmg__norm", toy_entries));
+
   RooArgSet *prefit_snapshot = dynamic_cast<RooArgSet *>(w->allVars().snapshot());
 
   TCanvas *c = new TCanvas("c_fit_process", "", 1400, 1000);
@@ -381,6 +478,13 @@ void plot_fit_process(const char *workspace_path,
   summary->SetTextAlign(12);
   summary->SetTextSize(0.040);
   summary->AddText(Form("Toy %d entries = %.0f", toy_index, toy_entries));
+  if (selected_r >= 0.) {
+    summary->AddText(Form("Selected r = %.3f", selected_r));
+    if (selected_target_r >= 0.) {
+      summary->AddText(Form("Selected |r-%.3f| = %.3f", selected_target_r, std::fabs(selected_r - selected_target_r)));
+    }
+  }
+  summary->AddText("Using fitdiag values only (no refit)");
   summary->AddText(Form("Signal rate from card = %.6g", signal_rate));
   if (has_signal_draw_window) {
     summary->AddText(Form("Signal draw range = [%.0f, %.0f]", signal_draw_min, signal_draw_max));
@@ -388,6 +492,19 @@ void plot_fit_process(const char *workspace_path,
   if (fit_b) summary->AddText(Form("fit_b status=%d covQual=%d", fit_b->status(), fit_b->covQual()));
   if (fit_s) summary->AddText(Form("fit_s status=%d covQual=%d", fit_s->status(), fit_s->covQual()));
   summary->AddText(" ");
+
+  TPaveText *rbox = nullptr;
+  if (selected_r >= 0.) {
+    rbox = new TPaveText(0.14, 0.79, 0.47, 0.90, "NDC");
+    rbox->SetFillColor(0);
+    rbox->SetBorderSize(1);
+    rbox->SetTextAlign(12);
+    rbox->SetTextSize(0.040);
+    rbox->AddText(Form("Selected r = %.3f", selected_r));
+    if (selected_target_r >= 0.) {
+      rbox->AddText(Form("|r-%.3f| = %.3f", selected_target_r, std::fabs(selected_r - selected_target_r)));
+    }
+  }
 
   TLegend *leg1 = new TLegend(0.63, 0.65, 0.88, 0.88);
   style_legend(leg1);
@@ -404,25 +521,28 @@ void plot_fit_process(const char *workspace_path,
     RooAbsPdf *pdf = w->pdf(model.pdf_name);
     if (!pdf) continue;
 
-    RooRealVar nbkg_b(Form("nbkg_b_%s", model.name.Data()), "", toy_entries, 0., 5. * toy_entries);
+    assign_fit_result_to_workspace(w, fit_b);
+    pdf = w->pdf(model.pdf_name);
+    RooRealVar nbkg_b(Form("nbkg_b_%s", model.name.Data()), "", fitdiag_nbkg_b, 0., 5. * std::max(1.0, toy_entries));
     RooExtendPdf epdf_b(Form("epdf_b_%s", model.name.Data()), "", *pdf, nbkg_b);
-    RooFitResult *bres = epdf_b.fitTo(*toy, RooFit::Save(true), RooFit::PrintLevel(-1), RooFit::Warnings(false), RooFit::Strategy(0));
     const std::string b_params = format_model_params(w, model.name);
     epdf_b.plotOn(frame_bonly,
                   RooFit::LineColor(model.color),
                   RooFit::LineWidth(2),
+                  RooFit::Normalization(nbkg_b.getVal(), RooAbsReal::NumEvent),
                   RooFit::Name("bonly_" + model.name));
 
     if (prefit_snapshot) w->allVars().assign(*prefit_snapshot);
+    assign_fit_result_to_workspace(w, fit_s);
     pdf = w->pdf(model.pdf_name);
-    RooRealVar nbkg_sb(Form("nbkg_sb_%s", model.name.Data()), "", toy_entries, 0., 5. * toy_entries);
-    RooRealVar nsig(Form("nsig_%s", model.name.Data()), "", 0., 0., 10. * std::max(1.0, signal_rate));
+    RooRealVar nbkg_sb(Form("nbkg_sb_%s", model.name.Data()), "", fitdiag_nbkg_s, 0., 5. * std::max(1.0, toy_entries));
+    RooRealVar nsig(Form("nsig_%s", model.name.Data()), "", fitdiag_nsig, 0., 10. * std::max(1.0, signal_rate));
     RooAddPdf sbpdf(Form("sbpdf_%s", model.name.Data()), "", RooArgList(*signal, *pdf), RooArgList(nsig, nbkg_sb));
-    RooFitResult *sres = sbpdf.fitTo(*toy, RooFit::Save(true), RooFit::PrintLevel(-1), RooFit::Warnings(false), RooFit::Strategy(0));
     const std::string s_params = format_model_params(w, model.name);
     sbpdf.plotOn(frame_sb,
                  RooFit::LineColor(model.color),
                  RooFit::LineWidth(2),
+                 RooFit::Normalization(nsig.getVal() + nbkg_sb.getVal(), RooAbsReal::NumEvent),
                  RooFit::Name("sb_" + model.name));
     if (model.name == "Atlas") {
       if (has_signal_draw_window) {
@@ -444,26 +564,26 @@ void plot_fit_process(const char *workspace_path,
       }
     }
 
-    summary->AddText(Form("%s b-only: nbkg=%.1f  status=%d  minNll=%.3f",
-                          model.name.Data(), nbkg_b.getVal(), bres ? bres->status() : -999, bres ? bres->minNll() : 0.));
+    summary->AddText(Form("%s b-only (fitdiag): nbkg=%.1f  status=%d  minNll=%.3f",
+                          model.name.Data(), nbkg_b.getVal(), fit_b ? fit_b->status() : -999, fit_b ? fit_b->minNll() : 0.));
     if (!b_params.empty()) summary->AddText(Form("%s b-only params: %s", model.name.Data(), b_params.c_str()));
-    summary->AddText(Form("%s s+b: nsig=%.3f (r~%.3f) nbkg=%.1f  status=%d  minNll=%.3f",
+    summary->AddText(Form("%s s+b (fitdiag): nsig=%.3f (r~%.3f) nbkg=%.1f  status=%d  minNll=%.3f",
                           model.name.Data(),
                           nsig.getVal(),
-                          signal_rate > 0. ? nsig.getVal() / signal_rate : nsig.getVal(),
+                          signal_rate > 0. ? nsig.getVal() / signal_rate : fitdiag_r,
                           nbkg_sb.getVal(),
-                          sres ? sres->status() : -999,
-                          sres ? sres->minNll() : 0.));
+                          fit_s ? fit_s->status() : -999,
+                          fit_s ? fit_s->minNll() : 0.));
     if (!s_params.empty()) summary->AddText(Form("%s s+b params: %s", model.name.Data(), s_params.c_str()));
 
     {
       std::ostringstream line;
       line.setf(std::ios::fixed);
       line.precision(6);
-      line << model.name.Data() << " b-only: nbkg=" << nbkg_b.getVal()
-           << " status=" << (bres ? bres->status() : -999)
-           << " covQual=" << (bres ? bres->covQual() : -999)
-           << " minNll=" << (bres ? bres->minNll() : 0.);
+      line << model.name.Data() << " b-only (fitdiag): nbkg=" << nbkg_b.getVal()
+           << " status=" << (fit_b ? fit_b->status() : -999)
+           << " covQual=" << (fit_b ? fit_b->covQual() : -999)
+           << " minNll=" << (fit_b ? fit_b->minNll() : 0.);
       if (!b_params.empty()) line << " " << b_params;
       txt_summary_lines.push_back(line.str());
     }
@@ -471,12 +591,12 @@ void plot_fit_process(const char *workspace_path,
       std::ostringstream line;
       line.setf(std::ios::fixed);
       line.precision(6);
-      line << model.name.Data() << " s+b: nsig=" << nsig.getVal()
-           << " r~" << (signal_rate > 0. ? nsig.getVal() / signal_rate : nsig.getVal())
+      line << model.name.Data() << " s+b (fitdiag): nsig=" << nsig.getVal()
+           << " r~" << (signal_rate > 0. ? nsig.getVal() / signal_rate : fitdiag_r)
            << " nbkg=" << nbkg_sb.getVal()
-           << " status=" << (sres ? sres->status() : -999)
-           << " covQual=" << (sres ? sres->covQual() : -999)
-           << " minNll=" << (sres ? sres->minNll() : 0.);
+           << " status=" << (fit_s ? fit_s->status() : -999)
+           << " covQual=" << (fit_s ? fit_s->covQual() : -999)
+           << " minNll=" << (fit_s ? fit_s->minNll() : 0.);
       if (!s_params.empty()) line << " " << s_params;
       txt_summary_lines.push_back(line.str());
     }
@@ -497,6 +617,7 @@ void plot_fit_process(const char *workspace_path,
   gPad->SetLogy();
   configure_frame(frame_prefit, 200., 9000., 1e-4, 15.0);
   frame_prefit->Draw();
+  if (rbox) rbox->Draw();
   leg1->Draw();
 
   c->cd(2);
@@ -543,10 +664,12 @@ void plot_fit_process_entry(const char *workspace_path,
                             const char *fitdiag_path,
                             int tree_entry = 0,
                             const char *card_path = "",
-                            const char *out_png = "fit_process.png") {
+                            const char *out_png = "fit_process.png",
+                            double selected_r = -1.0,
+                            double selected_target_r = -1.0) {
   const int toy_index = tree_entry + 1;
   std::cout << "Using tree entry " << tree_entry << " -> toy_" << toy_index << std::endl;
-  plot_fit_process(workspace_path, toy_file_path, fitdiag_path, toy_index, card_path, out_png);
+  plot_fit_process(workspace_path, toy_file_path, fitdiag_path, toy_index, card_path, out_png, selected_r, selected_target_r);
 }
 
 void plot_fit_process_auto(const char *workspace_path,
@@ -566,9 +689,17 @@ void plot_fit_process_auto(const char *workspace_path,
     std::cerr << "Failed to find a valid entry in " << fitdiag_path << std::endl;
     return;
   }
-  std::cout << "Auto-selected tree entry " << entry << " -> toy_" << (entry + 1)
+  double selected_r = -1.0;
+  tree->SetBranchStatus("*", 0);
+  tree->SetBranchStatus("r", 1);
+  tree->SetBranchAddress("r", &selected_r);
+  tree->GetEntry(entry);
+  tree->SetBranchStatus("*", 1);
+  std::cout << "Auto-selected toy_" << (entry + 1)
+            << " (entry " << entry << ")"
+            << " r=" << selected_r
             << " using r threshold " << r_threshold << std::endl;
-  plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out_png);
+  plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out_png, selected_r, -1.0);
 }
 
 void plot_fit_process_topr(const char *workspace_path,
@@ -594,9 +725,77 @@ void plot_fit_process_topr(const char *workspace_path,
   for (const auto &item : top_entries) {
     const int entry = item.second;
     const double r = item.first;
-    TString out = Form("%s_entry%d_toy%d_r%.3f.png", out_prefix, entry, entry + 1, r);
-    std::cout << "Top entry " << entry << " -> toy_" << (entry + 1) << " r=" << r
+    TString out = Form("%s_toy%d_r%.3f.png", out_prefix, entry + 1, r);
+    std::cout << "Top toy_" << (entry + 1) << " (entry " << entry << ") r=" << r
               << " output=" << out << std::endl;
-    plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out.Data());
+    plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out.Data(), r, -1.0);
   }
+}
+
+void plot_fit_process_topbias(const char *workspace_path,
+                              const char *toy_file_path,
+                              const char *fitdiag_path,
+                              double target_r,
+                              const char *card_path = "",
+                              const char *out_prefix = "fit_process_topbias",
+                              int n_to_draw = 3,
+                              double r_threshold = -1e9) {
+  TFile fdfile(fitdiag_path, "READ");
+  TTree *tree = dynamic_cast<TTree *>(fdfile.Get("tree_fit_sb"));
+  if (!tree) {
+    std::cerr << "Failed to get tree_fit_sb from " << fitdiag_path << std::endl;
+    return;
+  }
+
+  const auto top_entries = find_top_biased_entries(tree, n_to_draw, target_r, r_threshold);
+  if (top_entries.empty()) {
+    std::cerr << "No entries found in " << fitdiag_path << std::endl;
+    return;
+  }
+
+  for (const auto &item : top_entries) {
+    const int entry = item.second;
+    const double bias = item.first;
+    double r = -1.0;
+    tree->SetBranchStatus("*", 0);
+    tree->SetBranchStatus("r", 1);
+    tree->SetBranchAddress("r", &r);
+    tree->GetEntry(entry);
+    tree->SetBranchStatus("*", 1);
+    TString out = Form("%s_entry%d_bias%.3f_r%.3f.png", out_prefix, entry, bias, r);
+    std::cout << "Top bias entry " << entry
+              << " r=" << r << " bias=" << bias
+              << " output=" << out << std::endl;
+    plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out.Data(), r, target_r);
+  }
+}
+
+void plot_fit_process_bias_auto(const char *workspace_path,
+                                const char *toy_file_path,
+                                const char *fitdiag_path,
+                                double target_r,
+                                const char *card_path = "",
+                                const char *out_png = "fit_process_bias_auto.png",
+                                double r_threshold = 0.5) {
+  TFile fdfile(fitdiag_path, "READ");
+  TTree *tree = dynamic_cast<TTree *>(fdfile.Get("tree_fit_sb"));
+  if (!tree) {
+    std::cerr << "Failed to get tree_fit_sb from " << fitdiag_path << std::endl;
+    return;
+  }
+  const int entry = find_most_biased_entry(tree, target_r, r_threshold);
+  if (entry < 0) {
+    std::cerr << "Failed to find a biased entry in " << fitdiag_path << std::endl;
+    return;
+  }
+  double selected_r = -1.0;
+  tree->SetBranchStatus("*", 0);
+  tree->SetBranchStatus("r", 1);
+  tree->SetBranchAddress("r", &selected_r);
+  tree->GetEntry(entry);
+  tree->SetBranchStatus("*", 1);
+  std::cout << "Auto-selected biased tree entry " << entry << " -> toy_" << (entry + 1)
+            << " r=" << selected_r << " target_r=" << target_r
+            << " using r threshold " << r_threshold << std::endl;
+  plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out_png, selected_r, target_r);
 }

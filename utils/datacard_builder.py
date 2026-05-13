@@ -31,10 +31,10 @@ XSEC_LO_PB_BY_MASS = {
     2250: 5.30e-4,
     2500: 3.40e-4,
     2750: 2.10e-4,
-    3000: 9.00e-5,
-    3250: 5.82e-5,
-    3500: 3.80e-5,
-    3750: 3.80e-5,
+    3000: 1.381e-4,
+    3250: 9.003e-5,
+    3500: 5.815e-5,
+    3750: 3.803e-5,
     4000: 2.58e-5,
     4250: 1.65e-5,
     4500: 1.09e-5,
@@ -479,7 +479,7 @@ def build_condor_submit(out_dir: Path):
     setup_name = out_dir.name
     return f"""universe = vanilla
 executable = {out_dir}/run_toys_job.sh
-batch_name = bias_toys_{setup_name}_$(TAG)_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)
+batch_name = toy_{setup_name}_m$(MASS)_$(MODEL)_s$(EXPECT_SIGNAL)
 arguments = $(MASS) $(MODEL) $(PDF_INDEX) $(EXPECT_SIGNAL) $(TAG)
 output = {out_dir}/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).out
 error = {out_dir}/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).err
@@ -662,12 +662,13 @@ fi
 RMIN=0
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
+FITDIAG_LOG="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.log"
 if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
   echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
   exit 0
 fi
 echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters r=0 --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 {FITDIAG_COMMON_ARGS} -n ${{BASE}}${{LABEL}}"
-combine "${{CARD}}" -M FitDiagnostics --setParameters "r=0" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 {FITDIAG_COMMON_ARGS} -n "${{BASE}}${{LABEL}}"
+combine "${{CARD}}" -M FitDiagnostics --setParameters "r=0" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 {FITDIAG_COMMON_ARGS} -n "${{BASE}}${{LABEL}}" > "${{FITDIAG_LOG}}" 2>&1
 """
     return f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -714,6 +715,7 @@ fi
 
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
+FITDIAG_LOG="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.log"
 if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
   echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
   exit 0
@@ -726,7 +728,7 @@ if [[ "${{LABEL}}" == "Envelope" ]]; then
   FITDIAG_ARGS="{FITDIAG_ENVELOPE_ARGS}"
 fi
 echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters ${{FULL_SET_PARAM}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n ${{BASE}}${{LABEL}}"
-combine "${{CARD}}" -M FitDiagnostics --setParameters "${{FULL_SET_PARAM}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n "${{BASE}}${{LABEL}}"
+combine "${{CARD}}" -M FitDiagnostics --setParameters "${{FULL_SET_PARAM}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n "${{BASE}}${{LABEL}}" > "${{FITDIAG_LOG}}" 2>&1
 """
 
 
@@ -791,9 +793,9 @@ def build_fitdiag_condor_submit(out_dir: Path):
     setup_name = out_dir.name
     return f"""universe = vanilla
 executable = {out_dir}/run_fitdiag_job.sh
-batch_name = bias_fitdiag_{setup_name}_$(TAG)_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(LABEL)
+batch_name = fit_{setup_name}_m$(MASS)_$(MODEL)_s$(EXPECT_SIGNAL)_$(LABEL)
 arguments = $(MASS) $(MODEL) $(EXPECT_SIGNAL) $(TAG) $(SET_PARAM) $(LABEL)
-output = {out_dir}/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).out
+output = /dev/null
 error = {out_dir}/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).err
 log = {out_dir}/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).log
 request_cpus = 1

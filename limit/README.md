@@ -85,6 +85,29 @@ python draw_limits.py \
   --include-theory
 ```
 
+## Theory Curves
+
+`draw_limits.py --include-theory` draws hardcoded theory cross-section arrays
+stored inside `draw_limits.py`; it does not read an external theory table.
+
+The arrays were copied from the legacy script:
+
+```bash
+/u/user/yulee/llgm/CMSSW_10_6_27/src/tools/draw_limits.py
+```
+
+That legacy script labels the source as `DrawLimits_noObs` macros. The original
+macro/table, generator setup, PDF choice, LO/NLO status, and whether a k-factor
+was already applied are not currently tracked in this repository.
+
+Current interpretation:
+
+- units are fb, matching the plot y-axis;
+- `--theory-set 230621` is the default because it was the imported legacy
+  workflow default;
+- the curves should be treated as legacy reference curves until the original
+  `DrawLimits_noObs` source or production note is recovered.
+
 ## Inputs
 
 Defaults point to the old `CMSSW_10_6_27` production paths. Override them with
