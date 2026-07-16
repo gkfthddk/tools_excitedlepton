@@ -57,6 +57,51 @@ Full data scan equivalent to the old `exedata10.sh` flow:
 bkgMCfit/run_bkg_fit.sh --preset data-full
 ```
 
+## Fixed-Endpoint Revalidation
+
+The final bias candidate fixes the VV and Atlas endpoint powers to 10 and uses
+the centered dimensionless raw-mapped denominator deformation. Revalidate that
+choice at the 250 GeV pivot with:
+
+```bash
+bkgMCfit/run_fixed_endpoint_ftest.sh
+```
+
+This fits the weighted 2018e background-MC list (`list_18e_allbkg`, weight
+`Wsfl1`) over the same 250--9000 GeV observable range used by the bias
+workspaces. The list follows the established plotting composition:
+DY + ZG + ZG_Pt130 + TTG + WW + WZ + ZZ. The legacy `list_18e3` is DY-only and
+does not have enough events for this test. The validation writes `fit_summary.csv`,
+`comparisons.csv`, and per-model fit plots under
+`bkgMCfit/plots/fixed_endpoint_ftest_2018e_M250_mc/`.
+
+The comparisons answer three separate questions:
+
+- `order1_vs_order2`: is the centered quadratic deformation required?
+- `order2_vs_order3`: is another high-order deformation required?
+- `fixed_vs_float_endpoint`: does the validation sample significantly prefer releasing the
+  endpoint power from 10?
+
+For weighted MC, `primary_p` is the log-binned, sum-of-weights-squared
+Pearson/F-test result. The weighted unbinned likelihood ratio is diagnostic
+only because ordinary Wilks calibration does not apply directly to weighted
+events. A primary p-value below 0.05 favors the more complex model, provided
+both fits have status 0 and covariance quality at least 2.
+
+The previously established 10% data sample remains available as a secondary
+cross-check:
+
+```bash
+bkgMCfit/run_fixed_endpoint_ftest.sh --mode data10
+```
+
+Full SR data is intentionally not exposed by this wrapper before formal
+unblinding.
+
+Do not treat centering at `M=250 GeV` as a separate physical model. It is a
+coordinate choice; the endpoint and polynomial order tests are the physical
+model checks.
+
 Output directory defaults to `bkgMCfit/plots/` and can be overridden:
 
 ```bash
