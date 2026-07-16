@@ -1,0 +1,290 @@
+# Agent Context
+
+This repository contains helper tools for the CMS Run-2 excited lepton
+(`llgamma`) analysis. Current work is centered on bias-study validation,
+signal/datacard utilities, and final limit plotting.
+
+## Workspace
+
+Primary repo path:
+
+```bash
+/u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools
+```
+
+Legacy reference path used for imported scripts and comparisons:
+
+```bash
+/u/user/yulee/llgm/CMSSW_10_6_27/src/tools
+```
+
+Before editing, always check:
+
+```bash
+git status --short --branch
+```
+
+This worktree is often dirty. Do not revert unrelated user changes. Generated
+outputs should stay out of commits unless explicitly requested.
+
+## Required Skill
+
+For bias-study work, load and follow the local skill:
+
+```text
+/u/user/yulee/.codex/skills/cms-bias-study/SKILL.md
+```
+
+Use it when touching:
+
+- fixedMC bias-study setup generation;
+- background seed tables;
+- `atlas`, `vv`, `dijet`, or `dijet3` truth/model debugging;
+- Combine toy or FitDiagnostics failures;
+- median-pull or mass-point pathologies.
+
+Important bias-study rule from the skill: after seed-table changes, regenerate
+a fresh setup directory; do not reuse old workspaces/datacards.
+
+## Runtime Environments
+
+Use CMSSW for ROOT, RooFit, Combine, datacards, and limits:
+
+```bash
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+cd /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src
+cmsenv
+cd tools
+```
+
+Use the `llgm` Python environment for Python plotting and setup scripts:
+
+```bash
+eval "$(/u/user/yulee/.local/bin/micromamba shell hook -s bash)"
+micromamba activate llgm
+cd /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools
+```
+
+For matplotlib in sandboxed/noninteractive runs:
+
+```bash
+export MPLCONFIGDIR=/tmp/matplotlib-$(id -u)
+mkdir -p "$MPLCONFIGDIR"
+```
+
+## Main Entry Points
+
+Bias-study setup:
+
+```bash
+python3 make_bias_setup.py --help
+python3 utils/datacard_builder.py --help
+python3 utils/workspace_builder.py --help
+```
+
+Final limit workflow:
+
+```bash
+limit/make_datacards_eeg_1718.sh
+limit/make_combine_cards_1718.sh
+limit/run_combine_limits.sh
+python3 limit/draw_limits.py --help
+```
+
+Common diagnostic scripts:
+
+```bash
+run_plot_fit_auto.sh
+run_plot_fit_bias.sh
+run_plot_fit_bias_topn.sh
+run_profile_scan.sh
+run_profile_scan_compare.sh
+run_fitdiag_retry.sh
+```
+
+## Current Signal-Fit Nominal
+
+The current nominal signal-fit set is the stabilized `260710rangefix_final`
+version. Use this as the AN/final signal-shape reference unless the user
+explicitly asks to compare against older signal fits.
+
+Final AN-ready files:
+
+```bash
+sigfit/AN_260710_sigfit_final/
+sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg17EstarfitResult.txt
+sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg17MustarfitResult.txt
+sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg18EstarfitResult.txt
+sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg18MustarfitResult.txt
+```
+
+AN plots live in:
+
+```bash
+sigfit/AN_260710_sigfit_final/parameter_plots/
+sigfit/AN_260710_sigfit_final/multipanel_plots/
+sigfit/AN_260710_sigfit_final/checks/
+```
+
+Intermediate 260710 signal-fit scans and stabilization outputs were archived,
+not deleted:
+
+```bash
+sigfit/archive_260710_range_scan/
+sigfit/archive_260710_intermediate/
+```
+
+When applying this signal fit to bias studies, pass the appropriate final
+`fitResult.txt` via `make_bias_setup.py --sigfit` and regenerate a fresh setup
+directory; do not reuse old workspaces/datacards.
+
+When applying it to limits, regenerate the signal workspaces first, then rebuild
+datacards and Combine outputs. Also ensure signal shape/mean systematic tables
+use the same final nominal signal-fit basis; some limit helper scripts still
+default to `230220mllg...fitResult.txt` naming.
+
+## Current Limit Systematics State
+
+The final scale-shift fit production based on `260710rangefix_final` is:
+
+```bash
+sigfit/AN_260710_scale_shift_final_v3/
+```
+
+It contains 12 `fitResult.txt` files and 264 fitted mass/variation points. The
+validation result is `bad fits: 0`. Do not use the incomplete or failed
+`AN_260710_scale_shift_final` and `AN_260710_scale_shift_final_v2` directories.
+
+The scale-shift fitter and runner are:
+
+```bash
+sigfit/fit_signal_scale_final.C
+sigfit/run_260710_scale_fits.sh
+```
+
+Scale fits keep the final nominal line shape fixed and fit the shifted mean.
+Five points require a conditional large-`n` RooCBShape regularization after the
+unmodified nominal-parameter fit fails numerically. The fallback is recorded in
+the v3 run log. Passing points retain the original final nominal `n`.
+
+`prepare_signal_shape_systematics.py` accepts separate shifted and nominal
+directories via `--signalfit-dir` and `--nominal-dir`. Resolution yield lnN
+assignments are read from `limit/resolution_yield_lnN_AN_table12.tsv`. The
+current corrected table is:
+
+```bash
+limit/AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
+```
+
+This table has 88 rows, no missing inputs, and all rows have status `ok`. Its
+scale columns use v3 shifted fits and the final `AN_260710rangefix_final`
+nominal fits. Its resolution columns use AN Table 12 yield assignments:
+`1.01` EGM for `eeg`, and conservative `1.001` EGM and muon values for the
+effects reported as `<0.1%` in `mmg`. They are not derived from fitted-mean
+shifts. The v3 table is retained only as the pre-correction audit input.
+
+The 264-row resolution integral diagnostic is complete. EGM migration is zero;
+the largest muon migration is below `2e-7` and is numerical precision. This is
+not a shifted-selection acceptance calculation and does not replace the AN
+assignments.
+
+Before regenerating final datacards:
+
+1. Regenerate shape workspaces in a fresh directory using the final nominal
+   fit files and the corrected v4 table.
+2. Validate 22 ROOT workspaces per year/channel and confirm scale nuisance
+   objects plus nominal-PDF agreement.
+3. Only then regenerate datacards, combined cards, Combine outputs, tables, and
+   plots.
+
+The fresh workspace target is
+`limit/AN260710_limit_20260710/shape_workspaces_v4/{2017e,2018e,2017m,2018m}`.
+Completion requires 22 ROOT files in each directory. At the time of this
+update, workspace regeneration was in progress and final validation was still
+pending.
+
+The existing workspaces under
+`limit/AN260710_limit_20260710/shape_workspaces/` predate the v3 scale table and
+must not be reused for the next final datacard production.
+
+Use `limit/recompute_resolution_yields.py` for the available mass-point
+integral cross-check. Its result is post-selection `Mllg` range migration, not
+a shifted-selection acceptance calculation, and it is not a datacard input.
+
+## Long-Running Jobs
+
+- The user runs 100-toy productions, full mass scans, and multi-minute local
+  Combine/ROOT jobs. Codex should prepare the patch, exact command, expected
+  outputs, and validation command, then analyze results after the user reports
+  completion.
+- Codex may run a focused diagnostic of at most 20 toys when it is expected to
+  finish quickly. State the scope first and do not expand it into production
+  without explicit user approval.
+- Do not wait on long Condor, ROOT, Combine, or full-grid production jobs in a
+  long polling loop.
+- Before starting a local ROOT, Combine, signal-fit, datacard, plotting, or
+  full-grid command that may take several minutes, ask the user whether Codex
+  should run it now. If the user should run it instead, provide the exact
+  command, expected outputs, and validation commands.
+- For local full-production commands that are expected to take many minutes
+  (for example full signal-fit regeneration), do not stay attached and wait for
+  completion. Provide the exact command, output paths, and post-run validation
+  commands so the user can run it directly.
+- After submitting a DAG or batch workflow, do one short status check and report
+  the DAG/cluster IDs plus the expected completion criteria.
+- If the user asks for a follow-up while jobs are running, check `condor_q` and
+  output file counts once, then stop unless the jobs are already complete.
+- Only run summary/plotting commands after the expected outputs are present.
+
+## Bias-Study Notes
+
+Default 2018 electron dimensionless background seeds:
+
+```bash
+seed_tables/2018e_dimensionless_background_seeds.tsv
+```
+
+Seed table format:
+
+```text
+<mass> <model> <p0> <p1> <p2>
+```
+
+For `atlas` seed checks:
+
+```bash
+rg -n " atlas " seed_tables/2018e_dimensionless_background_seeds.tsv
+```
+
+Generated setup directories are reproducible outputs and should generally not
+be committed:
+
+```bash
+workspaces_*/
+plots/
+limit/outputs/
+```
+
+`run_mass4000_test.sh` generated by `make_bias_setup.py` accepts a mass argument
+despite its name:
+
+```bash
+./run_mass4000_test.sh <mass> <expectSignal>
+```
+
+Use this for quick affected-mass checks before full grid reruns.
+
+## Safety And Style
+
+- Prefer `rg`/`rg --files` for discovery.
+- Keep edits narrowly scoped to the requested analysis workflow.
+- Use `apply_patch` for manual file edits.
+- Do not set up or run persistent resident processes, remote-control sessions,
+  remote task dispatch, automatic reconnection loops, scheduled execution, or
+  background agents unless the user explicitly changes this instruction.
+- Do not delete tracked analysis outputs, macros, or style files unless the user
+  explicitly asks.
+- Do not commit generated ROOT/ACLiC products (`*.root`, `*_C.so`, `*_C.d`,
+  `*_rdict.pcm`) unless explicitly requested.
+- If sandboxed Git writes fail on `.git/index.lock`, rerun the necessary Git
+  command with escalation instead of changing repository contents.

@@ -1,0 +1,97 @@
+# Signal mean-mass uncertainty from shifted signal-fit mean values.
+# Source directories: /pnfs/knu.ac.kr/data/cms/store/user/bokim/CMSSW_10_6_27/src/SignalFit
+# total_rel is the quadrature sum of available component relative mean shifts; lnN = 1 + total_rel.
+# egm_resolution_rel uses shifted means from: sigfit/egm_resolution_fit_results_stable
+# egm_resolution_rel uses nominal means from: sigfit/egm_resolution_fit_results_stable
+# muo_resolution_rel uses shifted means from: sigfit/muon_resolution_fit_results_stable
+# muo_resolution_rel uses nominal means from: sigfit/muon_nominal_fit_results_stable
+# missing_sources lists unavailable variation files or missing mass rows and should be checked before final AN approval.
+channel year mass_GeV nominal_mean_GeV egm_scale_rel egm_resolution_rel muo_scale_rel muo_resolution_rel total_rel lnN used_sources missing_sources
+eeg 2017 250 772.537 0.0216663 0.00469665 0 0 0.0221695 1.02217 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 500 967.051 0.011138 0.0004712 0 0 0.0111479 1.01115 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 750 1324.69 0.0192271 0.00152619 0 0 0.0192876 1.01929 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 1000 1586.77 0.0108144 0.000202724 0 0 0.0108163 1.01082 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 1250 1758.78 0.0122187 0.000131112 0 0 0.0122194 1.01222 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 1500 2013.66 0.0139398 0.000282721 0 0 0.0139427 1.01394 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 1750 2321.39 0.00943831 0.000190984 0 0 0.00944024 1.00944 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 2000 2602.86 0.0124478 0.00084675 0 0 0.0124766 1.01248 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 2250 2841.06 0.0104855 0.000245477 0 0 0.0104884 1.01049 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 2500 3106.31 0.0205871 0.000518815 0 0 0.0205937 1.02059 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 2750 3394.12 0.0158333 7.03726e-05 0 0 0.0158334 1.01583 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 3000 3713.69 0.00972079 0.00104956 0 0 0.00977729 1.00978 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 3250 3930.59 0.010721 4.55279e-05 0 0 0.0107211 1.01072 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 3500 4240.27 0.0107092 6.07091e-05 0 0 0.0107094 1.01071 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 3750 4493.28 0.011989 0.000712033 0 0 0.0120101 1.01201 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 4000 4825.03 0.0117222 0.000148226 0 0 0.0117231 1.01172 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 4250 5019.7 0.0164771 0.000449131 0 0 0.0164832 1.01648 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 4500 5265.64 0.0142547 0.000386862 0 0 0.0142599 1.01426 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 4750 5565.59 0.0113788 0.00121865 0 0 0.0114439 1.01144 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 5000 5855.55 0.0157509 0.00029007 0 0 0.0157535 1.01575 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 5500 6354.35 0.0122577 0.000104787 0 0 0.0122582 1.01226 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2017 6000 6872.86 0.011915 6.25441e-05 0 0 0.0119151 1.01192 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 250 746.901 0.00250502 0.00406689 0 0 0.00477647 1.00478 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 500 1015.93 0.0181016 0.000256287 0 0 0.0181035 1.0181 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 750 1251.32 0.00620145 0.000751309 0 0 0.0062468 1.00625 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 1000 1492.12 0.00975123 6.65172e-06 0 0 0.00975123 1.00975 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 1250 1770.75 0.0101257 0.000888814 0 0 0.0101646 1.01016 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 1500 2046.04 0.011945 1.95179e-05 0 0 0.011945 1.01195 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 1750 2308.58 0.00847707 0.000169617 0 0 0.00847877 1.00848 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 2000 2568.37 0.0216207 0.00024743 0 0 0.0216221 1.02162 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 2250 2810.1 0.0162023 0.000813773 0 0 0.0162227 1.01622 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 2500 3120.91 0.0152488 3.50228e-05 0 0 0.0152488 1.01525 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 2750 3404.38 0.0100429 0.000796636 0 0 0.0100745 1.01007 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 3000 3688.72 0.019294 0.000370887 0 0 0.0192975 1.0193 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 3250 3899.27 0.00899912 0.000424895 0 0 0.00900915 1.00901 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 3500 4242.19 0.0103296 0.000599179 0 0 0.0103469 1.01035 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 3750 4501.89 0.00740356 0.000171478 0 0 0.00740554 1.00741 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 4000 4738.43 0.00686936 5.41837e-05 0 0 0.00686958 1.00687 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 4250 4989.58 0.00991266 0.000232749 0 0 0.00991539 1.00992 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 4500 5317.61 0.00888181 0.000292461 0 0 0.00888662 1.00889 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 4750 5601.39 0.0109901 0.000894456 0 0 0.0110265 1.01103 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 5000 5854.77 0.00924887 3.56849e-05 0 0 0.00924894 1.00925 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 5500 6374.3 0.0104513 0.000300137 0 0 0.0104557 1.01046 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+eeg 2018 6000 6868.7 0.012161 0.000427643 0 0 0.0121685 1.01217 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd -
+mmg 2017 250 742.74 0.00264561 0.00201829 0.00526429 0.00207237 0.00656355 1.00656 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 500 969.133 0.006933 0.000186989 0.00408613 0.00279682 0.00852174 1.00852 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 750 1278.72 0.0145458 0.000131234 0.0175488 0.00486877 0.023308 1.02331 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 1000 1570.85 0.00445619 9.33794e-05 0.00564026 0.00519586 0.00886994 1.00887 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 1250 1791.19 0.00520324 0.000260675 0.0059011 0.00562724 0.00967629 1.00968 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 1500 2047.95 0.0095559 0.000379626 0.00628433 0.006454 0.013138 1.01314 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 1750 2291.42 0.00496199 4.37683e-06 0.00488343 0.0069143 0.00981207 1.00981 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 2000 2561.87 0.00380191 0.000141368 0.00685437 0.00729996 0.010712 1.01071 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 2250 2812.23 0.00827102 0.000127654 0.0127017 0.00745692 0.0168927 1.01689 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 2500 3110.28 0.00445941 0.000121465 0.0114427 0.00770977 0.0145009 1.0145 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 2750 3361.11 0.00624496 5.62851e-05 0.00837818 0.00862667 0.0135505 1.01355 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 3000 3673 0.00553499 0.000181882 0.010275 0.0077347 0.0140025 1.014 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 3250 3909.84 0.0111386 7.32438e-05 0.0155914 0.00835998 0.0209059 1.02091 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 3500 4214.71 0.00482833 4.45705e-05 0.0102095 0.00973513 0.0149104 1.01491 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 3750 4499.73 0.00419136 0.000262645 0.0123563 0.00904222 0.0158769 1.01588 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 4000 4723.6 0.0042023 9.83327e-05 0.018596 0.0112693 0.0221467 1.02215 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 4250 5024.25 0.0061243 3.74127e-05 0.016504 0.0132744 0.0220476 1.02205 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 4500 5291.3 0.00526336 0.0017142 0.0119593 0.0104239 0.0168025 1.0168 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 4750 5517.61 0.00614396 6.98937e-05 0.0183793 0.0109304 0.0222492 1.02225 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 5000 5814.35 0.00454565 0.000128116 0.0138623 0.0109194 0.0182229 1.01822 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 5500 6352.46 0.00783791 6.27599e-06 0.0174846 0.0116044 0.022401 1.0224 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2017 6000 6851.32 0.00547486 8.47629e-05 0.0195335 0.0134583 0.0243447 1.02434 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 250 731.416 0.0102103 0.00201945 0.0056958 0.00214118 0.0120564 1.01206 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 500 982.751 0.00709437 0.000360971 0.00869701 0.00253021 0.0115109 1.01151 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 750 1273.38 0.00688718 0.000269687 0.00577204 0.0046243 0.0101097 1.01011 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 1000 1531.35 0.0128841 0.000312358 0.0121592 0.00434605 0.0182437 1.01824 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 1250 1750.59 0.00498689 0.00040448 0.0142181 0.00669325 0.016492 1.01649 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 1500 1994.69 0.00427635 2.99313e-05 0.0099063 0.00616966 0.0124293 1.01243 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 1750 2250.83 0.0106761 0.000239168 0.0120089 0.00678802 0.017445 1.01744 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 2000 2580.6 0.00467333 0.000272184 0.00678912 0.00694822 0.0107835 1.01078 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 2250 2799.81 0.00349309 0.000859998 0.0118794 0.00785765 0.0146903 1.01469 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 2500 3080.51 0.00442135 0.00044514 0.0132186 0.00783221 0.0159944 1.01599 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 2750 3367.6 0.00613493 5.93526e-05 0.00912816 0.00750822 0.0133168 1.01332 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 3000 3697.17 0.0066862 0.000217323 0.00760041 0.00780388 0.0127836 1.01278 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 3250 3957.52 0.00537205 3.54508e-05 0.00943773 0.00901339 0.0141128 1.01411 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 3500 4257 0.00328165 0.000232717 0.00781066 0.0089118 0.0122984 1.0123 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 3750 4460.62 0.00698109 0.000411215 0.00918258 0.00868109 0.0144425 1.01444 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 4000 4823.93 0.0050747 0.000134887 0.0106179 0.0103236 0.0156553 1.01566 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 4250 5048.44 0.00756669 3.95664e-05 0.0157177 0.0104427 0.0203311 1.02033 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 4500 5376.02 0.00541293 0.000125001 0.0103645 0.0108604 0.0159589 1.01596 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 4750 5583.3 0.0088102 3.94178e-05 0.0108628 0.010631 0.0175681 1.01757 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 5000 5837.19 0.00929557 0.000104398 0.0144881 0.010311 0.0200659 1.02007 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 5500 6388.72 0.00437177 2.98868e-05 0.0154695 0.012172 0.0201637 1.02016 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -
+mmg 2018 6000 6793.7 0.00544475 0.000131723 0.0188071 0.0118376 0.0228801 1.02288 egm_scale:EGMsu,egm_scale:EGMsd,egm_resolution:EGMru,egm_resolution:EGMrd,muo_scale:MUOsu,muo_scale:MUOsd,muo_resolution:MUOru,muo_resolution:MUOrd -

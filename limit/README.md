@@ -20,21 +20,131 @@ eval "$(/u/user/yulee/.local/bin/micromamba shell hook -s bash)"
 micromamba activate llgm
 ```
 
+## Object SF And L1 Validation
+
+Recompute the mass-dependent object-SF and L1-prefiring yield shifts from the
+legacy ROOT files and compare their maxima with the normalization nuisances in
+`make_datacards_eeg_1718.sh`:
+
+```bash
+python3 recompute_object_sf_l1.py
+python3 recompute_muon_sf.py
+```
+
+The command is independent of the current signal-fit production and writes:
+
+```text
+systematics_validation/object_sf_l1_masspoints.tsv
+systematics_validation/object_sf_l1_validation.tsv
+systematics_validation/muon_sf_payload_bins.tsv
+systematics_validation/muon_sf_validation.tsv
+systematics_validation/README.md
+```
+
+The first table contains every histogram integral and relative shift. The
+second applies the documented maximum-variation reduction and reports
+`match`, `close`, or `mismatch` against the current datacard value. L1 uses the
+larger absolute shift from both `l1u_Mllg` and `l1d_Mllg`. The final photon-ID
+values are directly reproduced from `Analysis_SigSelEffforAll/output`; do not
+substitute the distinct `_PhoIDsyst/output` ROOT set. The remaining mismatches
+are the muon trigger provenance gap and the conservative muon ID+ISO values.
+The muon-specific tables separate the custom tuneP trigger payload from the
+standard POG cross-check: ID+ISO is bounded by the 1% card assignment, while the
+preserved custom-TnP signal variation does not yet reproduce the 0.5%/0.4%
+trigger constants.
+The full methodology and interpretation are recorded in
+[`systematics_validation/README.md`](systematics_validation/README.md).
+
+Resolution-yield cross-checks are produced separately from the shifted-fit
+mean calculation:
+
+```bash
+python recompute_resolution_yields.py
+```
+
+This writes `systematics_validation/resolution_yield_masspoints.tsv` and
+`systematics_validation/resolution_yield_summary.tsv`. The available legacy
+shifted branches/histograms were filled after nominal event selection, so this
+calculation measures migration through the stored `0 < Mllg < 20000 GeV`
+range. It does not reproduce a full shifted-selection acceptance calculation.
+Do not replace the AN Table 12 yield assignments with these migration numbers
+without an independent selection-level source.
+
+The completed scan contains 264 up/down rows with no missing or invalid input.
+EGM migration is exactly zero for all channel/year/mass points. The largest
+muon migration is `9.66e-8` in 2017 and `1.90e-7` in 2018, consistent with
+floating-point histogram summation. These results confirm integral
+preservation; they do not establish a zero resolution acceptance uncertainty.
+
 ## Flow
 
-1. Build per-year datacards:
+1. Build shape-nuisance workspaces:
+
+```bash
+python prepare_signal_shape_systematics.py \
+  --signalfit-dir ../sigfit/AN_260710_scale_shift_final_v3 \
+  --nominal-dir ../sigfit/AN_260710_sigfit_final/fit_results \
+  --resolution-yield-table resolution_yield_lnN_AN_table12.tsv \
+  --output AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
+
+./make_shape_workspaces_1718.sh \
+  --channel eeg \
+  --shape-syst AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv \
+  --sigfit-2017 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg17EstarfitResult.txt \
+  --sigfit-2018 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg18EstarfitResult.txt \
+  --output-2017 AN260710_limit_20260710/shape_workspaces_v4/2017e \
+  --output-2018 AN260710_limit_20260710/shape_workspaces_v4/2018e
+```
+
+For the muon channel, use the same v4 table with the final `Mustar` fits and
+fresh `2017m`/`2018m` output directories:
+
+```bash
+./make_shape_workspaces_1718.sh \
+  --channel mmg \
+  --shape-syst AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv \
+  --sigfit-2017 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg17MustarfitResult.txt \
+  --sigfit-2018 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg18MustarfitResult.txt \
+  --output-2017 AN260710_limit_20260710/shape_workspaces_v4/2017m \
+  --output-2018 AN260710_limit_20260710/shape_workspaces_v4/2018m
+```
+
+The workspace generation is complete only when all four directories contain
+22 ROOT files:
+
+```bash
+for d in 2017e 2018e 2017m 2018m; do
+  printf '%s: ' "$d"
+  find "AN260710_limit_20260710/shape_workspaces_v4/$d" \
+    -maxdepth 1 -name '*.root' | wc -l
+done
+```
+
+Workspace regeneration is currently in progress and final validation is
+pending. Do not build final datacards until the workspace counts and nuisance
+contents have been validated.
+
+2. Build per-year datacards:
 
 ```bash
 ./make_datacards_eeg_1718.sh \
+  --channel eeg \
   --out-dir cards/eeg \
+  --ws-2017 AN260710_limit_20260710/shape_workspaces_v4/2017e \
+  --ws-2018 AN260710_limit_20260710/shape_workspaces_v4/2018e \
+  --signal-shape-syst AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv \
   --min-mass 250 \
   --max-mass 6000 \
   --step 250
 ```
 
 The script writes `y2017eeg_<mass>.txt` and `y2018eeg_<mass>.txt`.
+Use `--channel mmg --out-dir cards/mmg` with
+`--ws-2017 AN260710_limit_20260710/shape_workspaces_v4/2017m` and
+`--ws-2018 AN260710_limit_20260710/shape_workspaces_v4/2018m` for the muon
+channel.
 
-2. Combine 2017 and 2018 datacards:
+3. Combine 2017 and 2018 datacards:
 
 ```bash
 ./make_combine_cards_1718.sh \
@@ -44,8 +154,10 @@ The script writes `y2017eeg_<mass>.txt` and `y2018eeg_<mass>.txt`.
 ```
 
 The script writes `combine_eeg_<mass>.txt`.
+Use `--channel mmg --input-dir cards/mmg --output-dir combined/mmg` for the
+muon channel.
 
-3. Run Combine asymptotic limits:
+4. Run Combine asymptotic limits:
 
 ```bash
 ./run_combine_limits.sh \
@@ -64,14 +176,68 @@ For a command preview without running Combine:
   --dry-run
 ```
 
-4. Draw final limit plots:
+Extract the expected-limit table:
 
 ```bash
+python extract_expected_limits.py \
+  --channel eeg \
+  --input-dir outputs/eeg \
+  --output-csv tables/expected_limits_eeg.csv \
+  --output-md tables/expected_limits_eeg.md
+```
+
+5. Run nuisance impact plots for representative mass points:
+
+```bash
+./run_impacts.sh \
+  --channel eeg \
+  --mass 3000 \
+  --card-dir combined/eeg \
+  --output-dir impacts/eeg \
+  --parallel 8
+
+./run_impacts.sh \
+  --channel mmg \
+  --mass 3000 \
+  --card-dir combined/mmg \
+  --output-dir impacts/mmg \
+  --parallel 8
+```
+
+Impact plots use an Asimov background-only fit by default
+(`--toys -1 --expect-signal 0`). Run only representative mass points unless a
+full scan is explicitly needed.
+
+The script opens the POI range to `--r-range -5,5` and uses
+`MINIMIZER_freezeDisassociatedParams` by default. This avoids initial-fit
+failures when the background-only Asimov fit sits at the physical `r=0`
+boundary.
+
+For a command preview without running the fits:
+
+```bash
+./run_impacts.sh \
+  --channel eeg \
+  --mass 3000 \
+  --card-dir combined/eeg \
+  --output-dir impacts/eeg \
+  --dry-run
+```
+
+6. Draw final limit plots:
+
+```bash
+python make_theory_xsec.py
+
 python draw_limits.py \
   --channels eeg \
   --input-dir-eeg outputs/eeg \
   --output plots/limit_plot.png \
-  --include-theory
+  --include-theory \
+  --theory-table theory_xsec_lambda10.tsv \
+  --y-min 5e-3 \
+  --y-max 1e1 \
+  --title "101.2 fb$^{-1}$ (13 TeV)"
 ```
 
 With both channels:
@@ -82,13 +248,48 @@ python draw_limits.py \
   --input-dir-eeg outputs/eeg \
   --input-dir-mmg outputs/mmg \
   --output plots/limit_plot.png \
-  --include-theory
+  --include-theory \
+  --theory-table theory_xsec_lambda10.tsv \
+  --y-min 5e-3 \
+  --y-max 1e1 \
+  --title "101.2 fb$^{-1}$ (13 TeV)"
 ```
 
 ## Theory Curves
 
-`draw_limits.py --include-theory` draws hardcoded theory cross-section arrays
-stored inside `draw_limits.py`; it does not read an external theory table.
+For the current 2017+2018 result, use the external theory table produced from
+the repository LO cross-section and NLO k-factor constants:
+
+```bash
+python make_theory_xsec.py
+```
+
+This writes:
+
+```bash
+theory_xsec_lambda10.tsv
+plots/theory_xsec_lambda10.png
+```
+
+The table uses the `Lambda10` benchmark and computes:
+
+```text
+sigma_NLO_fb = sigma_LO_pb * 1000 * kfactor
+```
+
+The cross-section constants live in:
+
+```bash
+../utils/datacard_builder.py
+```
+
+The current draft AN Table 5 appears to contain a few suspicious entries in the
+3.0--3.75 TeV range. The repository table is therefore used as the current
+working input, but its provenance still needs to be checked against an
+authoritative source before final AN use.
+
+Without `--theory-table`, `draw_limits.py --include-theory` falls back to
+hardcoded legacy theory cross-section arrays stored inside `draw_limits.py`.
 
 The arrays were copied from the legacy script:
 
@@ -110,8 +311,39 @@ Current interpretation:
 
 ## Inputs
 
-Defaults point to the old `CMSSW_10_6_27` production paths. Override them with
-script options or environment variables:
+`make_datacards_eeg_1718.sh` reads the local copied signal-efficiency tables by
+default:
+
+```bash
+sigseleff2017e_pdfsyst.txt
+sigseleff2018e_pdfsyst.txt
+sigseleff2017m_pdfsyst.txt
+sigseleff2018m_pdfsyst.txt
+```
+
+These tables were copied from:
+
+```bash
+/pnfs/knu.ac.kr/data/cms/store/user/bokim/MyDataCards2/MakeInputFiles
+```
+
+The 5500 and 6000 GeV `rate`/`pdf` columns were filled from the corresponding
+`bias-shapes-Mllg-{5500,6000}.txt` cards under:
+
+```bash
+/pnfs/knu.ac.kr/data/cms/store/user/bokim/MyDataCards2/230621_limit_updates/{2017e,2018e,2017m,2018m}
+```
+
+For those same 5500 and 6000 GeV rows, the three signal-efficiency bookkeeping
+columns before `rate` are `pu_Mllg` integral, `h_puden` integral, and their
+ratio from:
+
+```bash
+/pnfs/knu.ac.kr/data/cms/store/user/bokim/CMSSW_10_6_27/src/Analysis_SigSelEffforAll/output/pu230315_tuneP_Official{2017,2018}UL{E,Mu}star_m{5500,6000}.root
+```
+
+Workspace defaults point to the PNFS 230621 limit-update directories. Override
+inputs with script options or environment variables:
 
 ```bash
 LLGM_SIGEFF_2017E=/path/to/sigseleff2017e_pdfsyst.txt
@@ -122,6 +354,94 @@ LLGM_LIMIT_INPUT_DIR_EEG=/path/to/eeg/limit/roots
 LLGM_LIMIT_INPUT_DIR_MMG=/path/to/mmg/limit/roots
 ```
 
+## Signal Shape Systematics
+
+For the current nuisance names, values, and local source/provenance paths, see
+[`systematics_sources.md`](systematics_sources.md).
+
+Build the signal systematic table from shifted SignalFit outputs:
+
+```bash
+python prepare_signal_shape_systematics.py \
+  --signalfit-dir ../sigfit/AN_260710_scale_shift_final_v3 \
+  --nominal-dir ../sigfit/AN_260710_sigfit_final/fit_results \
+  --resolution-yield-table resolution_yield_lnN_AN_table12.tsv \
+  --output AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
+```
+
+This writes:
+
+```bash
+AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
+```
+
+The scale columns are signed up/down relative shifts of the fitted signal mean.
+They are used to build asymmetric parametric shape nuisances in the signal
+workspace:
+
+```text
+egm_scale_<year>  param  0  1
+muo_scale_<year>  param  0  1
+```
+
+The resolution columns are separate log-normal yield nuisances read from
+`resolution_yield_lnN_AN_table12.tsv`. They use `1.01` for EGM resolution in
+`eeg`, and the conservative `1.001` boundary for the effects reported as
+`<0.1%` in `mmg`. Shifted-fit mean changes are not used as yield effects.
+
+```text
+egm_res_<year>  lnN
+muo_res_<year>  lnN
+```
+
+Create shape-nuisance workspaces from the nominal PNFS workspaces before making
+datacards:
+
+```bash
+./make_shape_workspaces_1718.sh \
+  --channel eeg \
+  --shape-syst AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv \
+  --sigfit-2017 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg17EstarfitResult.txt \
+  --sigfit-2018 ../sigfit/AN_260710_sigfit_final/fit_results/AN_260710rangefix_finalmllg18EstarfitResult.txt \
+  --output-2017 AN260710_limit_20260710/shape_workspaces_v4/2017e \
+  --output-2018 AN260710_limit_20260710/shape_workspaces_v4/2018e
+```
+
+For `mmg`, replace the two `Estar` fit-result paths with the corresponding
+`Mustar` files and write to fresh
+`AN260710_limit_20260710/shape_workspaces_v4/{2017m,2018m}` directories. The
+script rewrites only the signal pdf; the background multipdf and data are
+copied from the nominal workspaces.
+
+`make_datacards_eeg_1718.sh` uses `signal_shape_systematics.tsv` by default
+when it exists. In that mode the old mass-dependent `sig_mean_<year>` lnN line is
+not written, avoiding double counting between scale shape and resolution lnN
+effects. The `--no-signal-shape-syst` option disables this and falls back to the
+older `signal_mean_lnN.tsv` or legacy fixed `eg_scale_<year>` line.
+
 `make_combine_cards_1718.sh --rewrite-workspaces` preserves the legacy
 relative workspace path rewrite, but it is off by default because absolute
 workspace paths are safer for the current workflow.
+
+## Luminosity Correlations
+
+The 2017+2018 combined cards use a split luminosity treatment to avoid double
+counting correlated Run-2 luminosity components:
+
+```text
+lumi_2017      lnN  1.0222  -       -       -
+lumi_2018      lnN  -       -       1.0249  -
+lumi_cor1718   lnN  1.006   -       1.002   -
+```
+
+The per-year lines are residual uncorrelated components after removing the
+correlated terms from the total 2017 and 2018 luminosity uncertainties:
+
+```text
+sqrt(2.3^2 - 0.6^2) = 2.22%
+sqrt(2.5^2 - 0.2^2) = 2.49%
+```
+
+When adding 2016 later, extend the same split scheme rather than adding a
+correlated Run-2 luminosity nuisance on top of full per-year total
+uncertainties.

@@ -1,0 +1,15 @@
+channel	year	nuisance	aggregation	computed_relative	computed_lnN	source_mass_GeV	source_component	source_variation	card_relative	card_lnN	delta_relative	status	interpretation
+eeg	2017	phoid_2017	maximum over masses of sf1	0.04334758123	1.043347581	5500	photon_id	sf1	0.043	1.043	0.0003475812323	match	official POG Loose photon-ID map propagated through sf1
+eeg	2017	trigsf_2017	maximum over masses of sf2	0.00842371815	1.008423718	1250	electron_trigger	sf2	0.008	1.008	0.0004237181497	match	direct signal-yield variation cross-check
+eeg	2017	lepsf_2017	maximum over masses of quadrature(ID, RECO-or-ISO)	0.04794049844	1.047940498	3250	electron_id+electron_reco	quadrature(sf3,sf4)	0.047	1.047	0.0009404984417	close	independent ID and RECO components combined in quadrature
+eeg	2018	phoid_2018	maximum over masses of sf1	0.03107382777	1.031073828	1250	photon_id	sf1	0.031	1.031	7.382776541e-05	match	official POG Loose photon-ID map propagated through sf1
+eeg	2018	trigsf_2018	maximum over masses of sf2	0.01541286014	1.01541286	4500	electron_trigger	sf2	0.015	1.015	0.0004128601448	match	direct signal-yield variation cross-check
+eeg	2018	lepsf_2018	maximum over masses of quadrature(ID, RECO-or-ISO)	0.03098559326	1.030985593	2500	electron_id+electron_reco	quadrature(sf3,sf4)	0.031	1.031	-1.440674046e-05	match	independent ID and RECO components combined in quadrature
+eeg	2017	L1prefiring_2017	maximum over masses and up/down variations	0.0105003934	1.010500393	250	L1prefiring	up	0.011	1.011	-0.0004996065994	match	AN H.3 prescription using the larger absolute up/down shift
+mmg	2017	phoid_2017	maximum over masses of sf1	0.04321923155	1.043219232	2250	photon_id	sf1	0.043	1.043	0.0002192315491	match	official POG Loose photon-ID map propagated through sf1
+mmg	2017	trigsf_2017	maximum over masses of sf2	0.001657393815	1.001657394	250	muon_trigger	sf2	0.005	1.005	-0.003342606185	mismatch	direct signal-yield variation cross-check
+mmg	2017	lepsf_2017	maximum over masses of quadrature(ID, RECO-or-ISO)	0.0004787960451	1.000478796	250	muon_id+muon_iso	quadrature(sf3,sf4)	0.01	1.01	-0.009521203955	mismatch	card uses the conservative 1% assignment reported as <1% in the AN
+mmg	2018	phoid_2018	maximum over masses of sf1	0.03100970155	1.031009702	1250	photon_id	sf1	0.031	1.031	9.70154501e-06	match	official POG Loose photon-ID map propagated through sf1
+mmg	2018	trigsf_2018	maximum over masses of sf2	0.001751586169	1.001751586	1000	muon_trigger	sf2	0.004	1.004	-0.002248413831	mismatch	direct signal-yield variation cross-check
+mmg	2018	lepsf_2018	maximum over masses of quadrature(ID, RECO-or-ISO)	0.001174420973	1.001174421	250	muon_id+muon_iso	quadrature(sf3,sf4)	0.01	1.01	-0.008825579027	mismatch	card uses the conservative 1% assignment reported as <1% in the AN
+mmg	2017	L1prefiring_2017	maximum over masses and up/down variations	0.00596698485	1.005966985	250	L1prefiring	up	0.006	1.006	-3.301515046e-05	match	AN H.3 prescription using the larger absolute up/down shift

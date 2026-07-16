@@ -1,0 +1,8 @@
+# Resolution yield lnN assignments used for final Run-2 datacards.
+# Source: AN-2021/132 v4, Table 12. Values reported as <0.1% use the
+# conservative 0.1% boundary. These are normalization effects, not fitted-mean shifts.
+channel year egm_res_lnN muo_res_lnN source
+eeg 2017 1.01 1.0 AN2021_132_v4_Table12
+eeg 2018 1.01 1.0 AN2021_132_v4_Table12
+mmg 2017 1.001 1.001 AN2021_132_v4_Table12
+mmg 2018 1.001 1.001 AN2021_132_v4_Table12

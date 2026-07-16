@@ -1,0 +1,7 @@
+channel	year	source	computed_max_relative	computed_lnN	source_mass_GeV	source_direction	an_assigned_relative	an_assigned_lnN	comparison	interpretation
+eeg	2017	egm_resolution	0	1	250	up	0.01	1.01	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance
+eeg	2018	egm_resolution	0	1	250	up	0.01	1.01	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance
+mmg	2017	egm_resolution	0	1	250	up	0.001	1.001	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance
+mmg	2017	muo_resolution	9.663247423e-08	1.000000097	500	up	0.001	1.001	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance
+mmg	2018	egm_resolution	0	1	250	up	0.001	1.001	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance
+mmg	2018	muo_resolution	1.902661005e-07	1.00000019	500	up	0.001	1.001	migration_only_below_assignment	post-selection Mllg-range migration; not full acceptance

@@ -4,6 +4,7 @@ import math
 import os
 import re
 import sys
+from collections import defaultdict
 
 
 def _load_limits_with_uproot(path):
@@ -58,6 +59,46 @@ def get_quantile_value(qmap, target, tol=1e-3):
         if abs(q - target) <= tol:
             return v
     return None
+
+
+def load_theory_table(path, y_column):
+    groups = defaultdict(lambda: {"mass": [], "xsec": []})
+    with open(path) as handle:
+        header = None
+        for line_number, line in enumerate(handle, start=1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split()
+            if header is None:
+                header = parts
+                required = {"curve", "mass_GeV", y_column}
+                missing = sorted(required - set(header))
+                if missing:
+                    raise ValueError(
+                        f"{path}:{line_number}: missing required column(s): {', '.join(missing)}"
+                    )
+                continue
+            if len(parts) != len(header):
+                raise ValueError(
+                    f"{path}:{line_number}: expected {len(header)} columns, got {len(parts)}"
+                )
+            row = dict(zip(header, parts))
+            curve = row["curve"]
+            groups[curve]["mass"].append(float(row["mass_GeV"]))
+            groups[curve]["xsec"].append(float(row[y_column]))
+    if header is None:
+        raise ValueError(f"{path}: no header found")
+    return groups
+
+
+def theory_curve_label(curve):
+    labels = {
+        "Lambda10": r"Theory ($\Lambda=10$ TeV, NLO)",
+        "Lambda15": r"Theory ($\Lambda=15$ TeV, NLO)",
+        "Lambda25": r"Theory ($\Lambda=25$ TeV, NLO)",
+    }
+    return labels.get(curve, f"Theory ({curve})")
 
 
 # Theory curve provenance:
@@ -345,20 +386,43 @@ def main():
         "--include-theory",
         action="store_true",
         help=(
-            "Draw hardcoded legacy theory curve(s) copied from DrawLimits_noObs "
-            "tables; source/k-factor status is documented in this file."
+            "Draw theory curve(s). With --theory-table, read the table; otherwise "
+            "draw hardcoded legacy DrawLimits_noObs curves."
         ),
+    )
+    parser.add_argument(
+        "--theory-table",
+        default=None,
+        help=(
+            "Optional whitespace TSV with columns curve mass_GeV sigma_LO_pb "
+            "kfactor sigma_NLO_fb. Takes precedence over --theory-set."
+        ),
+    )
+    parser.add_argument(
+        "--theory-y-column",
+        default="sigma_NLO_fb",
+        help="Y-axis column to read from --theory-table.",
     )
     parser.add_argument(
         "--theory-set",
         choices=["nnpdf31", "230621"],
         default="230621",
-        help="Which theory curves to draw.",
+        help="Which hardcoded legacy theory curves to draw when --theory-table is not set.",
     )
     parser.add_argument("--x-min", type=float, default=250.0, help="X-axis min.")
     parser.add_argument("--x-max", type=float, default=6000.0, help="X-axis max.")
-    parser.add_argument("--y-min", type=float, default=5e-3, help="Y-axis min.")
-    parser.add_argument("--y-max", type=float, default=1e1, help="Y-axis max.")
+    parser.add_argument(
+        "--y-min",
+        type=float,
+        default=5e-3,
+        help="Y-axis min. The default matches the AN Fig. 29 range.",
+    )
+    parser.add_argument(
+        "--y-max",
+        type=float,
+        default=1e1,
+        help="Y-axis max. The default matches the AN Fig. 29 range.",
+    )
     parser.add_argument(
         "--lw-median", type=float, default=1.2, help="Line width for median expected."
     )
@@ -483,8 +547,24 @@ def main():
             )
 
         theory_lines = []
+        theory_labels = []
         if args.include_theory:
-            if args.theory_set == "230621":
+            if args.theory_table:
+                theory_groups = load_theory_table(args.theory_table, args.theory_y_column)
+                colors = ["red", "magenta", "blue", "#7f7f7f", "#17becf", "#9467bd"]
+                for idx, (curve, values) in enumerate(theory_groups.items()):
+                    theory_lines.append(
+                        ax.plot(
+                            values["mass"],
+                            values["xsec"],
+                            color=colors[idx % len(colors)],
+                            linestyle="-.",
+                            linewidth=args.lw_theory,
+                            label=theory_curve_label(curve),
+                        )[0]
+                    )
+                    theory_labels.append(theory_curve_label(curve))
+            elif args.theory_set == "230621":
                 tadd6, t101525, xsecsml, xsecs10, xsecs15, xsecs25 = theory_curves_230621()
                 theory_lines.append(
                     ax.plot(
@@ -496,6 +576,7 @@ def main():
                         label=rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)",
                     )[0]
                 )
+                theory_labels.append(rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)")
                 theory_lines.append(
                     ax.plot(
                         tadd6,
@@ -506,6 +587,7 @@ def main():
                         label=r"Theory ($\Lambda=10$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=10$ TeV)")
                 theory_lines.append(
                     ax.plot(
                         t101525,
@@ -516,6 +598,7 @@ def main():
                         label=r"Theory ($\Lambda=15$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=15$ TeV)")
                 theory_lines.append(
                     ax.plot(
                         t101525,
@@ -526,6 +609,7 @@ def main():
                         label=r"Theory ($\Lambda=25$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=25$ TeV)")
             else:
                 tmass, xsecsml, xsecs10, xsecs15, xsecs25 = theory_curves_nnpdf31(
                     channel
@@ -540,6 +624,7 @@ def main():
                         label=rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)",
                     )[0]
                 )
+                theory_labels.append(rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)")
                 theory_lines.append(
                     ax.plot(
                         tmass,
@@ -550,6 +635,7 @@ def main():
                         label=r"Theory ($\Lambda=10$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=10$ TeV)")
                 theory_lines.append(
                     ax.plot(
                         tmass,
@@ -560,6 +646,7 @@ def main():
                         label=r"Theory ($\Lambda=15$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=15$ TeV)")
                 theory_lines.append(
                     ax.plot(
                         tmass,
@@ -570,6 +657,7 @@ def main():
                         label=r"Theory ($\Lambda=25$ TeV)",
                     )[0]
                 )
+                theory_labels.append(r"Theory ($\Lambda=25$ TeV)")
 
         if channel == "mmg":
             xlabel = r"$\it{M}_{\mu^{\star}}$ (GeV)"
@@ -623,24 +711,7 @@ def main():
         labels = ["Median expected", "68% expected", "95% expected"]
         if theory_lines:
             handles.extend(theory_lines)
-            if args.theory_set == "230621":
-                labels.extend(
-                    [
-                        rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)",
-                        r"Theory ($\Lambda=10$ TeV)",
-                        r"Theory ($\Lambda=15$ TeV)",
-                        r"Theory ($\Lambda=25$ TeV)",
-                    ]
-                )
-            else:
-                labels.extend(
-                    [
-                        rf"Theory ($\Lambda=\it{{M}}_{{{lep_label}}}$)",
-                        r"Theory ($\Lambda=10$ TeV)",
-                        r"Theory ($\Lambda=15$ TeV)",
-                        r"Theory ($\Lambda=25$ TeV)",
-                    ]
-                )
+            labels.extend(theory_labels)
         ax.legend(
             handles,
             labels,
