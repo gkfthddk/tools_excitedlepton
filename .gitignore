@@ -53,6 +53,7 @@ limit/archive_pre_AN260710/
 limit/AN260710_limit_20260710/*
 !limit/AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
 limit/systematics_validation/*_masspoints.tsv
+limit/signal_scale_shape_shifts.tsv
 
 # Signal-fit scans, failed attempts, and duplicated source outputs.
 sigfit/archive_260710_intermediate/
