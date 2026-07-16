@@ -35,7 +35,14 @@ cd "$SCRIPT_DIR"
 
 shopt -s nullglob
 
-workspace_candidates=("$SETUP_DIR"/workspace*"${MASS}".root)
+workspace_candidates=(
+  "$SETUP_DIR"/workspace18Estar"${MASS}".root
+  "$SETUP_DIR"/workspace18Mstar"${MASS}".root
+  "$SETUP_DIR"/workspace18e"${MASS}".root
+  "$SETUP_DIR"/workspace18m"${MASS}".root
+  "$SETUP_DIR"/workspace17Estar"${MASS}".root
+  "$SETUP_DIR"/workspace17Mstar"${MASS}".root
+)
 toy_candidates=("$SETUP_DIR"/toys/*"${INJECTION}s${MASS}.GenerateOnly.mH120.123456.root")
 fitdiag_candidates=("$SETUP_DIR"/fitdiag/*"${INJECTION}sM${MASS}${MODEL}.root" "$SETUP_DIR"/fitdiag/*"${INJECTION}sM${MASS}${MODEL}.FitDiagnostics.mH120.123456.root")
 card_candidates=("$SETUP_DIR"/datacards/bias-shapes-Mllg-"${MASS}".txt "$SETUP_DIR"/datacards/bias-shapes-TH1-"${MASS}".txt)

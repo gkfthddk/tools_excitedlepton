@@ -9,13 +9,19 @@ MODEL_LABELS = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atla
 DEFAULT_MODELS = ["dijet", "vv", "atlas"]
 SUPPORTED_MODELS = ["dijet", "dijet3", "vv", "atlas"]
 FITDIAG_COMMON_ARGS = (
-    "--cminPreScan "
     "--cminPreFit 1 "
-    "--robustFit 1 "
-    "--cminDefaultMinimizerStrategy=0 "
+    "--robustFit 0 "
     "--cminFallbackAlgo Minuit2,Simplex,0:0.1 "
     "--X-rtd MINIMIZER_freezeDisassociatedParams"
 )
+
+
+def fitdiag_rmax_for_mass(mass: int) -> int:
+    if mass <= 250:
+        return 15
+    if mass <= 750:
+        return 5
+    return 10
 FITDIAG_ENVELOPE_ARGS = FITDIAG_COMMON_ARGS.replace(
     " --X-rtd MINIMIZER_freezeDisassociatedParams", ""
 )
@@ -87,8 +93,11 @@ MANUAL_RATE_PDF_OVERRIDES = {
 }
 
 
-def build_mass_range(min_mass: int, max_mass: int, step: int):
-    return list(range(min_mass, max_mass + 1, step)) + EXTRA_HIGH_MASSES
+def build_mass_range(min_mass: int, max_mass: int, step: int, include_extra_high_masses: bool = True):
+    masses = list(range(min_mass, max_mass + 1, step))
+    if include_extra_high_masses:
+        masses += EXTRA_HIGH_MASSES
+    return masses
 
 
 def write_executable(path: Path, content: str):
@@ -556,10 +565,13 @@ def build_fitdiag_script(
                 lines.append("  fi")
                 if simple_background_model is not None or debug_rmin_zero:
                     rmin = "0"
+                elif mass == 250:
+                    rmin = "-2"
                 elif zero_rmin_for_zero_inj and exp == 0:
                     rmin = "0"
                 else:
                     rmin = "-5"
+                rmax = fitdiag_rmax_for_mass(mass)
                 base = f"{tag}{model}{exp}sM{mass}"
                 if simple_background_model is not None:
                     label = MODEL_LABELS[simple_background_model]
@@ -568,7 +580,7 @@ def build_fitdiag_script(
                         f'combine {card} -M FitDiagnostics '
                         f'--setParameters r=0 '
                         f'--toysFile "${{TOYS_FILE}}" '
-                        f'-t {num_toys} --rMin {rmin} --rMax 10 '
+                        f'-t {num_toys} --rMin {rmin} --rMax {rmax} '
                         f'{FITDIAG_COMMON_ARGS} '
                         f'-n {base}{label}'
                     )
@@ -585,7 +597,7 @@ def build_fitdiag_script(
                             f'combine {card} -M FitDiagnostics '
                             f'--setParameters r=0,pdf_index=0 '
                             f'--toysFile "${{TOYS_FILE}}" '
-                            f'-t {num_toys} --rMin {rmin} --rMax 10 '
+                            f'-t {num_toys} --rMin {rmin} --rMax {rmax} '
                             f'{FITDIAG_ENVELOPE_ARGS} '
                             f'-n {base}Envelope'
                         )
@@ -602,7 +614,7 @@ def build_fitdiag_script(
                             f'combine {card} -M FitDiagnostics '
                             f'--setParameters r=0,pdf_index={idx} '
                             f'--toysFile "${{TOYS_FILE}}" '
-                            f'-t {num_toys} --rMin {rmin} --rMax 10 '
+                            f'-t {num_toys} --rMin {rmin} --rMax {rmax} '
                             f'--freezeParameters pdf_index '
                             f'{FITDIAG_COMMON_ARGS} '
                             f'-n {base}{label}'
@@ -635,11 +647,15 @@ EXPECT_SIGNAL="$3"
 TAG="$4"
 SET_PARAM="$5"
 LABEL="$6"
+if [[ "${{SET_PARAM}}" == "-" ]]; then
+  SET_PARAM=""
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 CMSSW_SRC="$(cd "${{SCRIPT_DIR}}/../.." && pwd)"
 FITDIAG_DIR="${{SCRIPT_DIR}}/fitdiag"
 CARD="../{cards_subdir}/bias-shapes-Mllg-${{MASS}}.txt"
+STAGE_PARAM_MACRO="${{SCRIPT_DIR}}/../dump_fitdiag_stage_params.C"
 
 source /cvmfs/cms.cern.ch/cmsset_default.sh
 cd "${{CMSSW_SRC}}"
@@ -660,15 +676,65 @@ else
 fi
 
 RMIN=0
+RMAX=3
+if [[ "${{MASS}}" -eq 250 ]]; then
+  RMAX=15
+elif [[ "${{MASS}}" -gt 250 && "${{MASS}}" -le 750 ]]; then
+  RMAX=5
+elif [[ "${{MASS}}" -gt 750 ]]; then
+  RMAX=10
+fi
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
 FITDIAG_LOG="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.log"
-if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
-  echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
-  exit 0
+HIGGSCOMBINE_OUT="${{FITDIAG_DIR}}/higgsCombine${{BASE}}${{LABEL}}.FitDiagnostics.mH120.123456.root"
+rm -f "${{FITDIAG_OUT}}" "${{FITDIAG_LOG}}" "${{HIGGSCOMBINE_OUT}}"
+run_fitdiag_once() {{
+  local r_seed="$1"
+  local log_path="$2"
+  local extra_args="${{3:-}}"
+  echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters r=${{r_seed}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax ${{RMAX}} {FITDIAG_COMMON_ARGS} ${{extra_args}} -n ${{BASE}}${{LABEL}}"
+  set +e
+  combine "${{CARD}}" -M FitDiagnostics --setParameters "r=${{r_seed}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" {FITDIAG_COMMON_ARGS} ${{extra_args}} -n "${{BASE}}${{LABEL}}" > "${{log_path}}" 2>&1
+  local status=$?
+  set -e
+  if [[ $status -ne 0 ]]; then
+    echo "Warning: FitDiagnostics exited with status $status for ${{BASE}}${{LABEL}}" >&2
+  fi
+}}
+
+run_fitdiag_once 0 "${{FITDIAG_LOG}}"
+if [[ "${{MASS}}" == "250" ]]; then
+  BEST_R="$(awk '/Best fit r:/ {{print $4; exit}}' "${{FITDIAG_LOG}}" || true)"
+  NEED_RETRY=0
+  if [[ -n "${{BEST_R}}" ]] && awk -v r="${{BEST_R}}" 'BEGIN {{exit !((r > 2.7) && (r < 3.3))}}'; then
+    NEED_RETRY=1
+  fi
+  if grep -qE 'Best fit r: .*\\+/- 0\\.000|Unable to determine uncertainties|Minos error calculation failed' "${{FITDIAG_LOG}}"; then
+    NEED_RETRY=1
+  fi
+  if [[ "${{NEED_RETRY}}" == "1" ]]; then
+    echo "Best fit or uncertainties problematic at mass 250; retrying with r=15 seed and strategy 1"
+    rm -f "${{FITDIAG_OUT}}" "${{HIGGSCOMBINE_OUT}}"
+    run_fitdiag_once 15 "${{FITDIAG_LOG}}.retry" "--cminDefaultMinimizerStrategy=1"
+    mv -f "${{FITDIAG_LOG}}.retry" "${{FITDIAG_LOG}}"
+  fi
 fi
-echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters r=0 --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 {FITDIAG_COMMON_ARGS} -n ${{BASE}}${{LABEL}}"
-combine "${{CARD}}" -M FitDiagnostics --setParameters "r=0" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 {FITDIAG_COMMON_ARGS} -n "${{BASE}}${{LABEL}}" > "${{FITDIAG_LOG}}" 2>&1
+if [[ ! -s "${{FITDIAG_OUT}}" ]]; then
+  echo "Missing FitDiagnostics output: ${{FITDIAG_OUT}}" >&2
+  exit 1
+fi
+if ! root -l -b -q <<EOF >/dev/null 2>&1
+TFile f("${{FITDIAG_OUT}}");
+if (f.IsZombie()) gSystem->Exit(2);
+if (!f.Get("tree_fit_sb")) gSystem->Exit(3);
+gSystem->Exit(0);
+EOF
+then
+  echo "Invalid FitDiagnostics output, missing tree_fit_sb: ${{FITDIAG_OUT}}" >&2
+  exit 1
+fi
+exit 0
 """
     return f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -684,11 +750,15 @@ EXPECT_SIGNAL="$3"
 TAG="$4"
 SET_PARAM="$5"
 LABEL="$6"
+if [[ "${{SET_PARAM}}" == "-" ]]; then
+  SET_PARAM=""
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 CMSSW_SRC="$(cd "${{SCRIPT_DIR}}/../.." && pwd)"
 FITDIAG_DIR="${{SCRIPT_DIR}}/fitdiag"
 CARD="../{cards_subdir}/bias-shapes-Mllg-${{MASS}}.txt"
+STAGE_PARAM_MACRO="${{SCRIPT_DIR}}/../dump_fitdiag_stage_params.C"
 
 source /cvmfs/cms.cern.ch/cmsset_default.sh
 cd "${{CMSSW_SRC}}"
@@ -708,27 +778,143 @@ else
   exit 1
 fi
 
-RMIN={"0" if debug_rmin_zero else "-5"}
-if [[ "{'1' if zero_rmin_for_zero_inj else '0'}" == "1" && "${{EXPECT_SIGNAL}}" == "0" ]]; then
+RMIN={"0" if debug_rmin_zero else '"-5"'}
+if [[ "{'1' if (zero_rmin_for_zero_inj or debug_rmin_zero) else '0'}" == "1" && "${{EXPECT_SIGNAL}}" == "0" ]]; then
   RMIN=0
+elif [[ "{'0' if debug_rmin_zero else '1'}" == "1" && "${{MASS}}" == "250" ]]; then
+  RMIN="-10"
+fi
+RMAX=3
+if [[ "${{MASS}}" -eq 250 ]]; then
+  RMAX=15
+elif [[ "${{MASS}}" -gt 250 && "${{MASS}}" -le 750 ]]; then
+  RMAX=5
+elif [[ "${{MASS}}" -gt 750 ]]; then
+  RMAX=10
 fi
 
 BASE="${{TAG}}${{MODEL}}${{EXPECT_SIGNAL}}sM${{MASS}}"
 FITDIAG_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.root"
 FITDIAG_LOG="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.log"
-if [[ -s "${{FITDIAG_OUT}}" && "${{LABEL}}" != "Envelope" ]]; then
-  echo "Skipping existing fitDiagnostics: ${{FITDIAG_OUT}}"
-  exit 0
-fi
-FULL_SET_PARAM="r=0,${{SET_PARAM}}"
-FREEZE_ARGS="--freezeParameters pdf_index"
-FITDIAG_ARGS="{FITDIAG_COMMON_ARGS}"
+HIGGSCOMBINE_OUT="${{FITDIAG_DIR}}/higgsCombine${{BASE}}${{LABEL}}.FitDiagnostics.mH120.123456.root"
+STAGE_NAME="stage1_${{BASE}}${{LABEL}}"
+STAGE_OUT="${{FITDIAG_DIR}}/fitDiagnostics${{STAGE_NAME}}.root"
+STAGE_LOG="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.stage1.log"
+STAGE_PARAM_FILE="${{FITDIAG_DIR}}/fitDiagnostics${{BASE}}${{LABEL}}.stage1.params"
+STAGE_HIGGSCOMBINE_OUT="${{FITDIAG_DIR}}/higgsCombine${{STAGE_NAME}}.FitDiagnostics.mH120.123456.root"
+rm -f "${{FITDIAG_OUT}}" "${{FITDIAG_LOG}}" "${{HIGGSCOMBINE_OUT}}" "${{STAGE_OUT}}" "${{STAGE_LOG}}" "${{STAGE_PARAM_FILE}}" "${{STAGE_HIGGSCOMBINE_OUT}}"
+build_set_parameters() {{
+  local r_seed="$1"
+  if [[ -n "${{SET_PARAM}}" ]]; then
+    printf 'r=%s,%s' "${{r_seed}}" "${{SET_PARAM}}"
+  else
+    printf 'r=%s' "${{r_seed}}"
+  fi
+}}
+FREEZE_LIST="pdf_index"
+case "${{LABEL}}" in
+  Dijet)
+    FREEZE_LIST="${{FREEZE_LIST}},vv_0,vv_1,vv_2,atlas_0,atlas_1,atlas_2"
+    ;;
+  VV)
+    FREEZE_LIST="${{FREEZE_LIST}},dijet_0,dijet_1,atlas_0,atlas_1,atlas_2"
+    ;;
+  Atlas)
+    FREEZE_LIST="${{FREEZE_LIST}},dijet_0,dijet_1,vv_0,vv_1,vv_2"
+    ;;
+esac
+FREEZE_ARGS="--freezeParameters ${{FREEZE_LIST}}"
+FITDIAG_BASE_ARGS="{FITDIAG_COMMON_ARGS}"
+FITDIAG_RETRY_ARGS="--cminDefaultMinimizerStrategy=1"
 if [[ "${{LABEL}}" == "Envelope" ]]; then
   FREEZE_ARGS=""
-  FITDIAG_ARGS="{FITDIAG_ENVELOPE_ARGS}"
+  FITDIAG_BASE_ARGS="{FITDIAG_ENVELOPE_ARGS}"
+  FITDIAG_RETRY_ARGS="--cminDefaultMinimizerStrategy=1"
 fi
-echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters ${{FULL_SET_PARAM}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n ${{BASE}}${{LABEL}}"
-combine "${{CARD}}" -M FitDiagnostics --setParameters "${{FULL_SET_PARAM}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 ${{FREEZE_ARGS}} ${{FITDIAG_ARGS}} -n "${{BASE}}${{LABEL}}" > "${{FITDIAG_LOG}}" 2>&1
+run_fitdiag_once() {{
+  local r_seed="$1"
+  local log_path="$2"
+  local strategy_arg="${{3:-}}"
+  local extra_args="${{4:-}}"
+  local set_override="${{5:-}}"
+  local name_override="${{6:-}}"
+  local full_set_param
+  local combine_name="${{BASE}}${{LABEL}}"
+  if [[ -n "${{set_override}}" ]]; then
+    full_set_param="${{set_override}}"
+  else
+    full_set_param="$(build_set_parameters "${{r_seed}}")"
+  fi
+  if [[ -n "${{name_override}}" ]]; then
+    combine_name="${{name_override}}"
+  fi
+  echo "Running: combine ${{CARD}} -M FitDiagnostics --setParameters ${{full_set_param}} --toysFile ${{TOYS_FILE}} -t {num_toys} --rMin ${{RMIN}} --rMax ${{RMAX}} ${{FREEZE_ARGS}} ${{FITDIAG_BASE_ARGS}} ${{strategy_arg}} ${{extra_args}} -n ${{combine_name}}"
+  set +e
+  combine "${{CARD}}" -M FitDiagnostics --setParameters "${{full_set_param}}" --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" ${{FREEZE_ARGS}} ${{FITDIAG_BASE_ARGS}} ${{strategy_arg}} ${{extra_args}} -n "${{combine_name}}" > "${{log_path}}" 2>&1
+  local status=$?
+  set -e
+  if [[ $status -ne 0 ]]; then
+    echo "Warning: FitDiagnostics exited with status $status for ${{BASE}}${{LABEL}}" >&2
+  fi
+}}
+
+if [[ "${{MASS}}" == "250" && "${{LABEL}}" != "Envelope" ]]; then
+  echo "Running 250 GeV staged FitDiagnostics seed for ${{BASE}}${{LABEL}}"
+  run_fitdiag_once 0 "${{STAGE_LOG}}" "--cminDefaultMinimizerStrategy=0" "" "" "${{STAGE_NAME}}"
+  STAGED_SET_PARAM=""
+  if [[ -s "${{STAGE_OUT}}" ]]; then
+    if root -l -b -q "${{STAGE_PARAM_MACRO}}(\\"${{STAGE_OUT}}\\",\\"${{STAGE_PARAM_FILE}}\\",\\"pdf_index\\")" >/dev/null 2>&1 && [[ -s "${{STAGE_PARAM_FILE}}" ]]; then
+      STAGED_SET_PARAM="$(tr -d '\\n' < "${{STAGE_PARAM_FILE}}")"
+      if [[ -n "${{SET_PARAM}}" && "${{STAGED_SET_PARAM}}" != *"${{SET_PARAM}}"* ]]; then
+        STAGED_SET_PARAM="${{STAGED_SET_PARAM}},${{SET_PARAM}}"
+      fi
+      if [[ -n "${{STAGED_SET_PARAM}}" ]]; then
+        echo "Using staged start parameters: ${{STAGED_SET_PARAM}}"
+        run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0" "" "${{STAGED_SET_PARAM}}"
+      else
+        echo "Stage parameter dump was empty; falling back to direct fit" >&2
+        run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0"
+      fi
+    else
+      echo "Failed to dump stage parameters; falling back to direct fit" >&2
+      run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0"
+    fi
+  else
+    echo "Missing stage-1 output; falling back to direct fit" >&2
+    run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0"
+  fi
+  BEST_R="$(awk '/Best fit r:/ {{print $4; exit}}' "${{FITDIAG_LOG}}" || true)"
+  NEED_RETRY=0
+  if [[ -n "${{BEST_R}}" ]] && awk -v r="${{BEST_R}}" 'BEGIN {{exit !((r > 2.7) && (r < 3.3))}}'; then
+    NEED_RETRY=1
+  fi
+  if grep -qE 'Best fit r: .*\\+/- 0\\.000|Unable to determine uncertainties|Minos error calculation failed' "${{FITDIAG_LOG}}"; then
+    NEED_RETRY=1
+  fi
+  if [[ "${{NEED_RETRY}}" == "1" ]]; then
+    echo "Best fit or uncertainties problematic at mass 250; retrying with r=15 seed and strategy 1"
+    rm -f "${{FITDIAG_OUT}}" "${{HIGGSCOMBINE_OUT}}"
+    run_fitdiag_once 15 "${{FITDIAG_LOG}}.retry" "${{FITDIAG_RETRY_ARGS}}"
+    mv -f "${{FITDIAG_LOG}}.retry" "${{FITDIAG_LOG}}"
+  fi
+else
+  run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0"
+fi
+if [[ ! -s "${{FITDIAG_OUT}}" ]]; then
+  echo "Missing FitDiagnostics output: ${{FITDIAG_OUT}}" >&2
+  exit 1
+fi
+if ! root -l -b -q <<EOF >/dev/null 2>&1
+TFile f("${{FITDIAG_OUT}}");
+if (f.IsZombie()) gSystem->Exit(2);
+if (!f.Get("tree_fit_sb")) gSystem->Exit(3);
+gSystem->Exit(0);
+EOF
+then
+  echo "Invalid FitDiagnostics output, missing tree_fit_sb: ${{FITDIAG_OUT}}" >&2
+  exit 1
+fi
+exit 0
 """
 
 
@@ -755,7 +941,7 @@ def build_fitdiag_jobs(
             debug_multipdf_models = ["dijet", "vv", "atlas"]
         fit_specs = []
         if not debug_no_envelope:
-            fit_specs.append(("Envelope", "pdf_index=0"))
+            fit_specs.append(("Envelope", "-"))
         fit_specs.extend((MODEL_LABELS[model], f"pdf_index={idx}") for idx, model in enumerate(debug_multipdf_models))
         model_fit_map = {"dijet": fit_specs, "vv": fit_specs, "atlas": fit_specs}
         models = [debug_truth_model]
@@ -763,7 +949,7 @@ def build_fitdiag_jobs(
         truth_only_multipdf_models = normalize_model_list(truth_only_multipdf_models)
         fit_specs = []
         if len(truth_only_multipdf_models) > 1:
-            fit_specs.append(("Envelope", "pdf_index=0"))
+            fit_specs.append(("Envelope", "-"))
         fit_specs.extend(
             (MODEL_LABELS[model], f"pdf_index={idx}")
             for idx, model in enumerate(truth_only_multipdf_models)
@@ -773,9 +959,9 @@ def build_fitdiag_jobs(
         models = [truth_only_model]
     else:
         model_fit_map = {
-            "dijet": [("Envelope", "pdf_index=0"), ("VV", "pdf_index=1"), ("Atlas", "pdf_index=2")],
-            "vv": [("Envelope", "pdf_index=0"), ("Dijet", "pdf_index=0"), ("Atlas", "pdf_index=2")],
-            "atlas": [("Envelope", "pdf_index=0"), ("Dijet", "pdf_index=0"), ("VV", "pdf_index=1")],
+            "dijet": [("Envelope", "-"), ("VV", "pdf_index=1"), ("Atlas", "pdf_index=2")],
+            "vv": [("Envelope", "-"), ("Dijet", "pdf_index=0"), ("Atlas", "pdf_index=2")],
+            "atlas": [("Envelope", "-"), ("Dijet", "pdf_index=0"), ("VV", "pdf_index=1")],
         }
         models = list(model_fit_map.keys())
     expecteds = [2, 1, 0]

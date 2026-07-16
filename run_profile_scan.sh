@@ -69,10 +69,31 @@ echo "toy idx  : $TOY_INDEX"
 echo "scan root: $scan_root"
 echo "out_png  : $out_png"
 
+case "$MODEL" in
+  Dijet)
+    MODEL_INDEX=0
+    FREEZE_LIST="pdf_index,vv_0,vv_1,vv_2,atlas_0,atlas_1,atlas_2"
+    ;;
+  VV)
+    MODEL_INDEX=1
+    FREEZE_LIST="pdf_index,dijet_0,dijet_1,atlas_0,atlas_1,atlas_2"
+    ;;
+  Atlas)
+    MODEL_INDEX=2
+    FREEZE_LIST="pdf_index,dijet_0,dijet_1,vv_0,vv_1,vv_2"
+    ;;
+  *)
+    echo "Unsupported model '$MODEL'. Expected one of: Dijet, VV, Atlas." >&2
+    exit 1
+    ;;
+esac
+
 combine "$card_path" -M MultiDimFit \
   -D "${toy_path}:toys/toy_${TOY_INDEX}" \
   --redefineSignalPOIs r \
+  --setParameters "r=${INJECTION},pdf_index=${MODEL_INDEX}" \
   --setParameterRanges r=${R_MIN},${R_MAX} \
+  --freezeParameters "${FREEZE_LIST}" \
   --algo grid \
   --points "${POINTS}" \
   --saveNLL \

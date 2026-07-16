@@ -1,6 +1,6 @@
 import pytest
 from pathlib import Path
-from utils.workspace_builder import parse_fixedmc_yields
+from utils.workspace_builder import build_macro, parse_fixedmc_yields
 
 def test_parse_fixedmc_yields_valid(tmp_path):
     """Test with a standard valid file including comments and empty lines."""
@@ -74,3 +74,63 @@ def test_parse_fixedmc_yields_float_mass(tmp_path):
     }
 
     assert parse_fixedmc_yields(yields_file) == expected
+
+
+def test_analysis_signal_uses_overflow_safe_crystal_ball():
+    macro = build_macro(
+        "18",
+        "Estar",
+        500,
+        (98.9525, 940.693, 65.8735, -0.0791796, 196.886),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="dijet",
+        fixedmc_debug_multipdf=True,
+    )
+
+    assert 'mllg.setBins(2048,"cache")' in macro
+    assert 'RooGenericPdf cb("cb","overflow-safe Crystal Ball"' in macro
+    assert "RooCBShape cb(" not in macro
+    assert "Non-finite or empty signal PDF for mass 500" in macro
+
+
+def test_rawmapped_250_500_applies_at_500():
+    macro = build_macro(
+        "18",
+        "Estar",
+        500,
+        (98.9525, 940.693, 65.8735, -0.0791796, 196.886),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="dijet",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_250_500",
+    )
+
+    assert 'RooRealVar vv_0("vv_0","vv_0",10);' in macro
+    assert "vv_0.setConstant(true);" in macro
+    assert 'RooRealVar atlas_0("atlas_0","atlas_0",10);' in macro
+    assert "atlas_0.setConstant(true);" in macro
+    assert "exp(-(vv_1*log((mllg/13000.)/0.0384615384615)" in macro
+
+
+def test_rawmapped_fixed_endpoint_applies_at_1000():
+    macro = build_macro(
+        "18",
+        "Estar",
+        1000,
+        (98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="dijet",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint",
+    )
+
+    assert "vv_0.setConstant(true);" in macro
+    assert "atlas_0.setConstant(true);" in macro
+    assert "exp(-(vv_1*log((mllg/13000.)/0.0769230769231)" in macro

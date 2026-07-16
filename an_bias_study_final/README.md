@@ -201,14 +201,22 @@ The intended staged workflow is:
 
 See `tables/summary_metrics.csv`.
 
-Largest absolute median pulls in the previously available FitDiagnostics summaries:
+Current largest absolute median pulls in the packaged FitDiagnostics summaries:
 
 - `dijet`: max `0.373` at 5500 GeV in the 2s injection, no point above `|0.5|`.
 - `vv`: max `0.691` at 1000 GeV in the 2s injection; 14 fit/mass rows above `|0.5|`, none above `|1|`.
-- `atlas`: max `0.589` at 1250 GeV in the 1s injection; 4 rows above `|0.5|`, none above `|1|`.
+- `atlas`: max `0.403` at 3500 GeV in the 2s injection, no point above `|0.5|`.
+
+The atlas-truth plots and tables use the merged final result:
+`workspaces_2018e_fixedmc_vv_signal_old_test36_merged_final`. This keeps the full mass grid from
+`test34` and replaces only the 250 GeV FitDiagnostics inputs with the corrected `test36` run.
+The corrected 250 GeV atlas-truth VV rows are now stable at about `-0.099` for 1s and `-0.143`
+for 2s median pull.
 
 ## AN conclusion
 
-The previous seed-table fixedMC setup removed most large fit pathologies, but the atlas-truth 0s 2000 GeV check exposed a Dijet/Envelope failure with `|median pull| > 1`. The current working hypothesis is a bad dimensionless Dijet initialization, not a signal-fit issue. The AN-level conclusion should be finalized only after regenerating the atlas setup with the corrected Dijet seed and rerunning the affected median-pull summaries.
+The packaged final plots are acceptable for AN review: no truth/injection summary exceeds
+`|median pull| = 1`, and the updated atlas-truth result removes the previous low-mass failure.
 
-One caveat: the existing `workspaces_2018e_fixedmc_dijet_signal` plots are stable, but that directory was generated before the current seed-table override was reflected in the dijet macro. Regenerate `workspaces_2018e_fixedmc_dijet_seedtable_final_setup` from `make_bias_setup.py` for any rerun.
+One caveat: the atlas-truth package is a controlled merge of a full-grid run plus the corrected
+250 GeV rerun. Regenerate from `make_bias_setup.py` if a fully fresh all-mass production is needed.

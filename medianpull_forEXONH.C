@@ -1,7 +1,16 @@
-#include "tdrstyle.C"
-#include "CMS_lumi.C"
+#include <TCanvas.h>
+#include <TFile.h>
+#include <TGraphErrors.h>
+#include <TH1D.h>
+#include <TLegend.h>
+#include <TLine.h>
+#include <TLatex.h>
+#include <TMultiGraph.h>
+#include <TPad.h>
 #include <TStyle.h>
 #include "TSystem.h"
+#include "tdrstyle.C"
+#include "CMS_lumi.C"
 #include <fstream>
 #include <map>
 #include <vector>
@@ -53,6 +62,13 @@ int drawPriority(const TString &model) {
 	if (m.EqualTo("Atlas", TString::kIgnoreCase) || m.EqualTo("ATLAS", TString::kIgnoreCase)) return 3;
 	return 4;
 }
+
+TString injectionLabelFromName(const TString &fname) {
+	if (fname.Contains("2s")) return "r_{inj} = 2";
+	if (fname.Contains("1s")) return "r_{inj} = 1";
+	if (fname.Contains("0s")) return "r_{inj} = 0";
+	return "r_{inj} = ?";
+}
 }
 
 // root medianpull.C'("//","2017e3sdijet")'
@@ -73,7 +89,11 @@ void medianpull_forEXONH(const TString fname)
 	TString plot_dir = dir + "plots/";
 	gSystem->mkdir(plot_dir, kTRUE);
 	cout<< fname <<" : "<<dir << endl;
-	TString filename = dir+"WgammaBiasStudy_"+fname+".root";
+	TString input_suffix = "";
+	if (const char *envInputSuffix = gSystem->Getenv("BIAS_MEDIAN_INPUT_SUFFIX")) input_suffix = envInputSuffix;
+	TString plot_suffix = "";
+	if (const char *envPlotSuffix = gSystem->Getenv("BIAS_MEDIAN_PLOT_SUFFIX")) plot_suffix = envPlotSuffix;
+	TString filename = dir+"WgammaBiasStudy_"+fname+input_suffix+".root";
 	cout<< filename<<endl;
 	TCanvas *c = new TCanvas("c","",800,700);
 	int W = 1200;
@@ -229,6 +249,12 @@ void medianpull_forEXONH(const TString fname)
 	legend->SetBorderSize(0);
 	legend->Draw();
 
+	auto *injText = new TLatex(0.80, 0.74, injectionLabelFromName(fname));
+	injText->SetNDC();
+	injText->SetTextFont(42);
+	injText->SetTextSize(0.035);
+	injText->Draw();
+
 	TLine * l2 = new TLine(200,0,xmax,0);
 	l2->SetLineColor(kBlack);
 	l2->SetLineWidth(1);
@@ -247,7 +273,7 @@ void medianpull_forEXONH(const TString fname)
 	CMS_lumi(c,4,11);
 	c->Update();
 //	c->SaveAs("MedianPullforEXONH_envelop"+fname+".png");
-	c->SaveAs(plot_dir+"231018_10data_MedianPullforEXONH_"+fname+".png");
+	c->SaveAs(plot_dir+"231018_10data_MedianPullforEXONH_"+fname+plot_suffix+".png");
 //	c->SaveAs("MedianPullforEXONH_envelop"+fname+".pdf");
 	cout << "model : mass = median +/- err" << endl;
 	for (size_t i = 0; i < modelOrder.size(); ++i) {

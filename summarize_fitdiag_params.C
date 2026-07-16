@@ -115,7 +115,9 @@ void summarize_fitdiag_params(const char *fitdiag_dir,
         rs.push_back(r);
         const double denom = 0.5 * (std::abs(rLoErr) + std::abs(rHiErr));
         if (denom > 0.0) pulls.push_back((r - r_inj) / denom);
-        if (fit_status != 0) ++bad_status;
+        // Combine encodes covQual in the hundreds digit (for example, 300 is
+        // status 0 with covQual 3). Count only the minimizer-status component.
+        if (fit_status % 100 != 0) ++bad_status;
       }
       row.median_r = compute_median(rs);
       row.median_pull = compute_median(pulls);

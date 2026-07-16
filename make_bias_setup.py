@@ -132,6 +132,7 @@ def write_workspace_condor_helpers(
                 'MASS="$1"',
                 'ROOT_MACRO="$2"',
                 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
+                'TOOLS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"',
                 'CMSSW_SRC="$(cd "${SCRIPT_DIR}/../.." && pwd)"',
                 "",
                 "source /cvmfs/cms.cern.ch/cmsset_default.sh",
@@ -190,7 +191,7 @@ def write_workspace_condor_helpers(
     return jobs_path, job_script, sub_path
 
 
-def write_condor_dag_helpers(out_dir: Path):
+def write_condor_dag_helpers(out_dir: Path, fixedmc_truth_model: str = "atlas"):
     out_dir = out_dir.resolve()
     setup_name = out_dir.name
     submit_workflow = out_dir / "submit_workflow.sh"
@@ -203,8 +204,29 @@ def write_condor_dag_helpers(out_dir: Path):
                 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
                 f'BATCH_NAME="bias_{setup_name}"',
                 "",
+                'FORCE=0',
+                'CONDOR_ARGS=()',
+                'for arg in "$@"; do',
+                '  case "${arg}" in',
+                '    --force) FORCE=1 ;;',
+                '    *) CONDOR_ARGS+=("${arg}") ;;',
+                '  esac',
+                'done',
+                "",
                 'cd "${SCRIPT_DIR}"',
-                'condor_submit_dag -batch-name "${BATCH_NAME}" workflow.dag "$@"',
+                'if [[ "${FORCE}" -eq 1 ]]; then',
+                '  rm -f workspace*.root',
+                '  rm -f toys/higgsCombine*.root toys/higgsCombine*.log',
+                '  rm -f fitdiag/fitDiagnostics*.root fitdiag/fitDiagnostics*.log',
+                '  rm -f plots/*',
+                '  rm -f condor_logs/*',
+                'fi',
+                "",
+                'DAG_ARGS=("${CONDOR_ARGS[@]}")',
+                'if [[ "${FORCE}" -eq 1 ]]; then',
+                '  DAG_ARGS+=("-force")',
+                'fi',
+                'condor_submit_dag -batch-name "${BATCH_NAME}" "${DAG_ARGS[@]}" workflow.dag',
                 "",
             ]
         )
@@ -219,11 +241,21 @@ def write_condor_dag_helpers(out_dir: Path):
                 "set -euo pipefail",
                 'SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"',
                 'CMSSW_SRC="$(cd "${SCRIPT_DIR}/../.." && pwd)"',
+                'TOOLS_DIR="${CMSSW_SRC}/tools"',
                 "",
                 "source /cvmfs/cms.cern.ch/cmsset_default.sh",
                 'cd "${CMSSW_SRC}"',
                 'eval "$(scramv1 runtime -sh)"',
                 'cd "${SCRIPT_DIR}"',
+                "",
+                'if [[ -f datacards/bias-shapes-Mllg-250.txt ]]; then',
+                '  echo "[postprocess] Running 250 GeV top-bias compare plots"',
+                '  for INJECTION in 0 1 2; do',
+                '    for MODEL in Dijet VV Atlas; do',
+                '      bash "${TOOLS_DIR}/run_plot_fit_compare.sh" "${SCRIPT_DIR}" "${MODEL}" 250 "${INJECTION}" "${INJECTION}" 3 -1e9 || true',
+                '    done',
+                '  done',
+                'fi',
                 "",
                 'bash make_pull_hists.sh',
                 'bash plot_median_pull.sh',
@@ -313,13 +345,28 @@ def build_mass_test_script(
     label_map = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atlas"}
     compare_macro = '${SCRIPT_DIR}/../compare_fitdiag_shapes.C'
     fitdiag_opts = (
-        "--cminPreScan "
         "--cminPreFit 1 "
-        "--robustFit 1 "
+        "--robustFit 0 "
         "--cminDefaultMinimizerStrategy=0 "
         "--cminFallbackAlgo Minuit2,Simplex,0:0.1 "
         "--X-rtd MINIMIZER_freezeDisassociatedParams"
     )
+    model_shape_params = {
+        "dijet": ["dijet_0", "dijet_1"],
+        "dijet3": ["dijet3_0", "dijet3_1", "dijet3_2"],
+        "vv": ["vv_0", "vv_1", "vv_2"],
+        "atlas": ["atlas_0", "atlas_1", "atlas_2"],
+    }
+
+    def freeze_args_for_model(model: str, active_model_names=None) -> str:
+        active_model_names = active_model_names or fixedmc_debug_models or ["dijet", "vv", "atlas"]
+        inactive = []
+        for other in active_model_names:
+            if other != model:
+                inactive.extend(model_shape_params.get(other, []))
+        params = ["pdf_index"] + inactive
+        return "--freezeParameters " + ",".join(params)
+
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
@@ -360,7 +407,8 @@ def build_mass_test_script(
             '  TOYS_FILE="${ALT_TOYS}"',
             "fi",
             'echo "[3/3] Running FitDiagnostics"',
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} > fit_{fixedmc_truth_model}_debug.log 2>&1',
+            f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi',
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} > fit_{fixedmc_truth_model}_debug.log 2>&1',
         ])
         return "\n".join(lines) + "\n"
 
@@ -381,7 +429,7 @@ def build_mass_test_script(
         ])
         if not fixedmc_debug_no_envelope:
             lines.append(
-                f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,myIndex=-1 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope > fit_envelope_debug.log 2>&1'
+                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope > fit_envelope_debug.log 2>&1'
             )
         compare_files = []
         compare_labels = []
@@ -389,8 +437,9 @@ def build_mass_test_script(
             label = label_map[model]
             log_name = f"fit_{model}_debug.log"
             out_name = f"{tag}{truth_label}" + '${EXPECT_SIGNAL}sM${MASS}' + label
+            freeze_args = freeze_args_for_model(model, fixedmc_debug_models)
             lines.append(
-                f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {out_name} 2>&1 | tee {log_name}'
+                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" {freeze_args} {fitdiag_opts} -n {out_name} 2>&1 | tee {log_name}'
             )
             compare_files.append(f'"fitdiag/fitDiagnostics{tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label}.root"')
             compare_labels.append(f'"{label}"')
@@ -428,7 +477,7 @@ def build_mass_test_script(
     truth_index = active_models.index(truth_label) if truth_label in active_models else 0
     toy_name = f"{tag}_{truth_label}_${{EXPECT_SIGNAL}}s${{MASS}}"
     if fixedmc_use_old_230614_settings:
-        rmin_expr = '"-5"; if [[ "${EXPECT_SIGNAL}" == "0" ]]; then RMIN="0"; fi'
+        rmin_expr = '"-5"; if [[ "${EXPECT_SIGNAL}" == "0" ]]; then RMIN="0"; elif [[ "${MASS}" == "250" ]]; then RMIN="-10"; fi'
     else:
         rmin_expr = '"-5"'
     lines.extend([
@@ -442,14 +491,18 @@ def build_mass_test_script(
         "fi",
         'echo "[3/3] Running FitDiagnostics"',
         f'RMIN={rmin_expr}',
-        f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,myIndex=-1 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log',
+        'RMAX=3',
+        'if [[ "${MASS}" -gt 250 ]]; then RMAX=5; fi',
+        'if [[ "${MASS}" -gt 750 ]]; then RMAX=10; fi',
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log',
     ])
     alt_models = [model for model in active_models if model != truth_label]
     for model in alt_models:
         idx = active_models.index(model)
         label = label_map[model]
+        freeze_args = freeze_args_for_model(model, active_models)
         lines.append(
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax 10 --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} > fit_{model}_debug.log 2>&1'
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" {freeze_args} {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} > fit_{model}_debug.log 2>&1'
         )
     return "\n".join(lines) + "\n"
 
@@ -476,12 +529,15 @@ def generate_workspaces(
     fixedmc_use_old_230614_settings: bool,
     safe_background_functions: bool,
     dimensionless_dijet: bool,
+    background_basis: str,
+    include_extra_high_masses: bool,
     background_seed_file: str | None,
+    fixedmc_workspace_prefit: bool,
 ):
     masses, params = mw.parse_sigfit(sigfit)
     available_workspace = dict(zip(masses, params))
     background_seed_table = mw.load_background_seed_table(background_seed_file)
-    mass_range = mw.build_mass_range(min_mass, max_mass, step)
+    mass_range = mw.build_mass_range(min_mass, max_mass, step, include_extra_high_masses=include_extra_high_masses)
     workspace_masses = []
     macro_paths = []
     for mass in mass_range:
@@ -504,7 +560,9 @@ def generate_workspaces(
             fixedmc_use_old_230614_settings=fixedmc_use_old_230614_settings,
             safe_background_functions=safe_background_functions,
             dimensionless_dijet=dimensionless_dijet,
+            background_basis=background_basis,
             background_seed_table=background_seed_table,
+            fixedmc_workspace_prefit=fixedmc_workspace_prefit,
         )
         out_path = scripts_dir / f"makeRooMultiPdfWorkspace_{year_short}{lep}{mass}.C"
         out_path.write_text(macro)
@@ -514,11 +572,11 @@ def generate_workspaces(
     return workspace_masses, macro_paths, runner_path
 
 
-def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool):
+def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool, include_extra_high_masses: bool):
     sig_values = md.parse_sigseleff(sigseleff)
     sig_values.update(md.MANUAL_RATE_PDF_OVERRIDES.get(f"{year}{channel}", {}))
     card_masses = []
-    for mass in md.build_mass_range(min_mass, max_mass, step):
+    for mass in md.build_mass_range(min_mass, max_mass, step, include_extra_high_masses=include_extra_high_masses):
         if mass not in sig_values:
             continue
         card_masses.append(mass)
@@ -718,6 +776,29 @@ def main():
         "--background-seed-file",
         help="Optional seed table '<mass> <model> <p0> <p1> <p2>' used to override fixedMC background start values; defaults to a per-year/channel table if present",
     )
+    parser.add_argument(
+        "--background-basis",
+        choices=[
+            "standard",
+            "centered_safe",
+            "centered_safe_fixed_endpoint",
+            "centered_safe_narrow_endpoint_250",
+            "dimensionless_rawmapped_250",
+            "dimensionless_rawmapped_250_500",
+            "dimensionless_rawmapped_fixed_endpoint",
+            "centered_safe_loworder_250",
+            "safe_250_regularized",
+            "rawlegacy2_bounded",
+        ],
+        default="standard",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV for A/B testing; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+    )
+    parser.add_argument(
+        "--fixedmc-skip-workspace-prefit",
+        dest="fixedmc_workspace_prefit",
+        action="store_false",
+        help="In fixedMC old-study mode, import seed-table background parameters without the workspace-level fitTo(data) prefit",
+    )
     parser.add_argument("--out-dir", help="Workspace/output directory")
     parser.add_argument("--workspace-prefix", help="Workspace file prefix")
     parser.add_argument("--workspace-dir-prefix", default="../", help="Path from datacard dir to workspace ROOT files")
@@ -725,6 +806,19 @@ def main():
     parser.add_argument("--min-mass", type=int, default=250)
     parser.add_argument("--max-mass", type=int, default=5000)
     parser.add_argument("--step", type=int, default=250)
+    extra_high_mass_group = parser.add_mutually_exclusive_group()
+    extra_high_mass_group.add_argument(
+        "--include-extra-high-masses",
+        dest="include_extra_high_masses",
+        action="store_true",
+        help="Append the legacy 5500/6000 mass points in addition to the explicit min/max range",
+    )
+    extra_high_mass_group.add_argument(
+        "--no-extra-high-masses",
+        dest="include_extra_high_masses",
+        action="store_false",
+        help="Only generate the explicit min/max mass range",
+    )
     parser.add_argument("--num-toys", type=int, default=100, help="Number of toys for GenerateOnly and FitDiagnostics")
     parser.add_argument("--comment-systematics", action="store_true")
     parser.add_argument("--no-l1prefiring", action="store_true")
@@ -739,6 +833,8 @@ def main():
         help="Apply the mass-dependent LO cross section table in pb to the signal rate column from sigseleff*.txt",
     )
     parser.set_defaults(safe_background_functions=True, dimensionless_dijet=True)
+    parser.set_defaults(include_extra_high_masses=True)
+    parser.set_defaults(fixedmc_workspace_prefit=True)
     args = parser.parse_args()
     if args.fixedmc_baseline and args.workspace_mode != "fixedmc":
         parser.error("--fixedmc-baseline is only valid with --workspace-mode fixedmc")
@@ -746,6 +842,14 @@ def main():
         parser.error("--fixedmc-baseline and --fixedmc-debug-simple are mutually exclusive")
     if args.fixedmc_debug_simple and args.fixedmc_debug_multipdf:
         parser.error("--fixedmc-debug-simple and --fixedmc-debug-multipdf are mutually exclusive")
+    if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "centered_safe_loworder_250", "safe_250_regularized"} and (
+        not args.safe_background_functions or not args.dimensionless_dijet
+    ):
+        parser.error(f"--background-basis {args.background_basis} requires --safe-background-functions and --dimensionless-dijet")
+    if args.background_basis == "rawlegacy2_bounded" and (
+        args.safe_background_functions or args.dimensionless_dijet
+    ):
+        parser.error("--background-basis rawlegacy2_bounded requires --unsafe-background-functions and --raw-dijet")
 
     if args.fixedmc_baseline:
         args.fixedmc_debug_multipdf = True
@@ -776,6 +880,10 @@ def main():
         args.fixedmc_signal_rate_mode = "scale_nominal"
         args.fixedmc_signal_scale = 1.0
         args.fixedmc_events = 659
+        # Keep the stabilized function basis unless the caller explicitly asks
+        # for the legacy raw forms with --unsafe-background-functions/--raw-dijet.
+        # The old-230614 mode is used here for rates, yields, and job layout;
+        # forcing raw formulas reintroduces the low-mass fit instabilities.
 
     defaults = default_paths(args.year, args.channel)
     year_short = defaults["year_short"]
@@ -840,13 +948,16 @@ def main():
         args.fixedmc_use_old_230614_settings,
         args.safe_background_functions,
         args.dimensionless_dijet,
+        args.background_basis,
+        args.include_extra_high_masses,
         background_seed_file,
+        args.fixedmc_workspace_prefit,
     )
     workspace_jobs_path, workspace_job_script, workspace_sub_path = write_workspace_condor_helpers(
         out_dir,
         macro_paths,
     )
-    workflow_dag_path, postprocess_job_script, postprocess_sub_path, submit_workflow_script = write_condor_dag_helpers(out_dir)
+    workflow_dag_path, postprocess_job_script, postprocess_sub_path, submit_workflow_script = write_condor_dag_helpers(out_dir, args.fixedmc_truth_model)
 
     card_masses = generate_datacards(
         out_dir,
@@ -879,6 +990,7 @@ def main():
         fixedmc_debug_models,
         args.fixedmc_debug_no_envelope,
         args.fixedmc_use_old_230614_settings,
+        args.include_extra_high_masses,
     )
 
     tag = f"{args.year[-2:]}{args.channel}"
@@ -923,6 +1035,7 @@ def main():
     print(f"Workspace mode: {args.workspace_mode}")
     print(f"Safe background functions: {args.safe_background_functions}")
     print(f"Dimensionless Dijet: {args.dimensionless_dijet}")
+    print(f"Background basis: {args.background_basis}")
     if args.workspace_mode == "fixedmc":
         print(f"FixedMC truth model: {args.fixedmc_truth_model}")
         print(f"FixedMC events: {args.fixedmc_events}")
@@ -940,6 +1053,7 @@ def main():
         print(f"FixedMC debug no envelope: {args.fixedmc_debug_no_envelope}")
         print(f"FixedMC debug systematics: {args.fixedmc_debug_systematics}")
         print(f"FixedMC debug bins: {args.fixedmc_debug_bins}")
+        print(f"FixedMC workspace prefit: {args.fixedmc_workspace_prefit}")
 
 
 if __name__ == "__main__":
