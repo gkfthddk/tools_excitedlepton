@@ -155,6 +155,9 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	c->SetRightMargin(0.05);
 	c->SetFillColor(0);
 
+	TString plotTag = gSystem->Getenv("LLGM_SIGFIT_TAG") ? gSystem->Getenv("LLGM_SIGFIT_TAG") : "260710";
+	TString outDir = plotTag+"_sigfit_parameter_plots";
+	gSystem->mkdir(outDir, kTRUE);
 
 //	TCanvas *new2 = new TCanvas("new2", "", 800, 600);
 //	TCanvas *new3 = new TCanvas("new3", "", 800, 600);
@@ -268,8 +271,8 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	legend->Draw();
 	CMS_lumi(c, 4, 11);
 	c->Update();
-	c->SaveAs("230327_SigFitParMean_"+fname1+".pdf");
-	c->SaveAs("230327_SigFitParMean_"+fname1+".png");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParMean_"+fname1+".pdf");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParMean_"+fname1+".png");
 
 	TMultiGraph *mgs = new TMultiGraph();
 	mgs->Add(gSigma);//,"lp");
@@ -293,8 +296,8 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	legends->Draw();
 	CMS_lumi(c, 4, 11);
 	c->Update();
-	c->SaveAs("230327_SigFitParSigma_"+fname1+".pdf");
-	c->SaveAs("230327_SigFitParSigma_"+fname1+".png");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParSigma_"+fname1+".pdf");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParSigma_"+fname1+".png");
 
 	TMultiGraph *mgn = new TMultiGraph();
 	mgn->Add(gN);//,"lp");
@@ -318,8 +321,8 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	legendn->Draw();
 	CMS_lumi(c, 4, 11);
 	c->Update();
-	c->SaveAs("230327_SigFitParN_"+fname1+".pdf");
-	c->SaveAs("230327_SigFitParN_"+fname1+".png");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParN_"+fname1+".pdf");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParN_"+fname1+".png");
 
 	TMultiGraph *mga = new TMultiGraph();
 	mga->Add(gAl);//,"lp");
@@ -343,8 +346,8 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	legenda->Draw();
 	CMS_lumi(c, 4, 11);
 	c->Update();
-	c->SaveAs("230327_SigFitParAlpha_"+fname1+".pdf");
-	c->SaveAs("230327_SigFitParAlpha_"+fname1+".png");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParAlpha_"+fname1+".pdf");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParAlpha_"+fname1+".png");
 
 	TMultiGraph *mSg = new TMultiGraph();
 	mSg->Add(gSg);//,"lp");
@@ -368,14 +371,14 @@ void sigfitpar(const TString& fname1, const TString& fname2)
 	legendsg->Draw();
 	CMS_lumi(c, 4, 11);
 	c->Update();
-	c->SaveAs("230327_SigFitParSg_"+fname1+".pdf");
-	c->SaveAs("230327_SigFitParSg_"+fname1+".png");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParSg_"+fname1+".pdf");
+	c->SaveAs(outDir+"/"+plotTag+"_SigFitParSg_"+fname1+".png");
 }
 void sigfitparam_year()
 {
-//	sigfitpar("230408DrawANmllg17EstarfitResult","230408DrawANmllg17MustarfitResult");
-	sigfitpar("230220mllg17EstarfitResult","230220mllg17MustarfitResult");
-	sigfitpar("230220mllg18EstarfitResult","230220mllg18MustarfitResult");
+	TString fitTag = gSystem->Getenv("LLGM_SIGFIT_TAG") ? gSystem->Getenv("LLGM_SIGFIT_TAG") : "260710";
+	sigfitpar(fitTag+"mllg17EstarfitResult",fitTag+"mllg17MustarfitResult");
+	sigfitpar(fitTag+"mllg18EstarfitResult",fitTag+"mllg18MustarfitResult");
 
 //	sigfitpar("230220mllg17EstarfitResult","230220mllg17MustarfitResult");
 //	sigfitpar("230220mllg18EstarfitResult","230220mllg18MustarfitResult");

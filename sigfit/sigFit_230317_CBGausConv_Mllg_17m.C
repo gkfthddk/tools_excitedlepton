@@ -92,12 +92,9 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 //	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
 //	RooRealVar mlgmax("mlgmax","mlgmax",fitRmin-100,fitRmax+100);
 	RooRealVar Wpu("Wpu","Wpu",-10,10);
-	RooCategory c("c","c") ;
-	c.defineType("Plus",+1) ;
-	c.defineType("Minus",-1) ;
-	//RooDataSet data("data","data",RooArgSet(mllg,c,wsf),WeightVar(wsf),Import(*t));
-	//RooDataSet data("data","data",RooArgSet(mlgmax,c,Wpu),WeightVar(Wpu),Import(*t));
-	RooDataSet data("data","data",RooArgSet(mllg,c,Wpu),WeightVar(Wpu),Import(*t));
+	//RooDataSet data("data","data",RooArgSet(mllg,wsf),WeightVar(wsf),Import(*t));
+	//RooDataSet data("data","data",RooArgSet(mlgmax,Wpu),WeightVar(Wpu),Import(*t));
+	RooDataSet data("data","data",RooArgSet(mllg,Wpu),WeightVar(Wpu),Import(*t));
 	//data.setWeightVar(wsf);
 	//RooDataSet data("data","data",t,RooArgSet(mllg,c));
 
@@ -119,14 +116,22 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
     Double_t mean   =h0->GetMean();
     Double_t sigma  =h0->GetStdDev();
+    TString stableMode = gSystem->Getenv("LLGM_SIGFIT_STABLE") ? gSystem->Getenv("LLGM_SIGFIT_STABLE") : "0";
+    Bool_t fixTailN = stableMode.Contains("2") || stableMode.Contains("fixn") || stableMode.Contains("FIXN");
+    Bool_t fixAlpha = stableMode.Contains("fixalpha") || stableMode.Contains("FIXALPHA");
+    Bool_t stableFit = fixTailN || fixAlpha || stableMode.Contains("1") || stableMode.Contains("true") || stableMode.Contains("TRUE");
     RooRealVar mcb = RooRealVar ("mean","mcb",mean-sigma,mean-1.5*sigma,mean+sigma );
     RooRealVar scb = RooRealVar ("sigma","scb",sigma*0.1,sigma*0.05,sigma);
     //RooRealVar scb = RooRealVar ("sigma","scb",100,sigma*0.05,sigma);
     //RooRealVar scb = RooRealVar ("sigma","scb",100);
-    RooRealVar al = RooRealVar ("alpha","al",-0.1,-0.5,0.1);
+    RooRealVar al = fixAlpha ? RooRealVar ("alpha","al",-0.1) :
+                    stableFit ? RooRealVar ("alpha","al",-0.1,-0.5,-0.05) :
+                                RooRealVar ("alpha","al",-0.1,-0.5,0.1);
     //RooRealVar al = RooRealVar ("alpha","al",-0.1,-5,-0.09);
     //RooRealVar al = RooRealVar ("alpha","al",-0.08,-1,1);
-    RooRealVar n = RooRealVar ("n","n",100,0,200);
+    RooRealVar n = fixTailN ? RooRealVar ("n","n",10) :
+                   stableFit ? RooRealVar ("n","n",100,1,200) :
+                               RooRealVar ("n","n",100,0,200);
 	RooCBShape cb("cb","cb", mllg, mcb,scb,al, n);
 
 	//int Mass = atoi(mass);
@@ -145,7 +150,11 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 	//result = signal.fitTo(dh,Save(),Range(500,7000));
 	//result = genpdf.fitTo(dh,Save(),Range(fitRmin,fitRmax),Silence(true));
 	//result = gauss.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
-	result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	if (stableFit) {
+		result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Strategy(2),Hesse(true),Minos(false),SumW2Error(true),Silence(true));
+	} else {
+		result = genpdf.fitTo(data,Save(),Range(fitRmin,fitRmax),Silence(true));
+	}
 	if (!result) {
 		cerr << "ERROR: fit failed for " << year << " " << channel << " mass " << mass << endl;
 		return;
@@ -194,13 +203,22 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
 	//ofstream fout("221111"+year+channel+"fitResult_EGMsyst.txt",ios::app);
 	//ofstream fout("230317mlpmax"+year+channel+"fitResult_Mlgmax.txt",ios::app);
-	ofstream fout("230220mllg"+year+channel+"fitResult.txt",ios::app);
+	TString fitTag = gSystem->Getenv("LLGM_SIGFIT_TAG") ? gSystem->Getenv("LLGM_SIGFIT_TAG") : "260710";
+	ofstream fout((fitTag+"mllg"+year+channel+"fitResult.txt").Data(),ios::app);
 	//ofstream fout(year+channel+"fitResult_EGMsyst.txt",ios::app);
 //	ofstream fout;
 //	fout.open(year+channel+"fitResult.txt");
-	fout<<mass<<"	"<<fitRmin<<"   "<<fitRmax<<"   "<<n.getVal()<<"  "<<n.getAsymErrorHi()<<"  "<<mcb.getVal()<<"  "<<mcb.getAsymErrorHi()<<"  "<<scb.getVal()<<"  "<<scb.getAsymErrorHi()<<"  "<<al.getVal()<<"  "<<al.getAsymErrorHi()<<"  "<<sg.getVal()<<"  "<<sg.getAsymErrorHi()<<"  "<<endl;
+	double nErr = stableFit ? n.getError() : n.getAsymErrorHi();
+	double mcbErr = stableFit ? mcb.getError() : mcb.getAsymErrorHi();
+	double scbErr = stableFit ? scb.getError() : scb.getAsymErrorHi();
+	double alErr = stableFit ? al.getError() : al.getAsymErrorHi();
+	double sgErr = stableFit ? sg.getError() : sg.getAsymErrorHi();
+	fout<<mass<<"	"<<fitRmin<<"   "<<fitRmax<<"   "<<n.getVal()<<"  "<<nErr<<"  "<<mcb.getVal()<<"  "<<mcbErr<<"  "<<scb.getVal()<<"  "<<scbErr<<"  "<<al.getVal()<<"  "<<alErr<<"  "<<sg.getVal()<<"  "<<sgErr<<"  "<<endl;
 	//fout<<mass<<"	"<<fitRmin<<"	"<<fitRmax<<"	"<<mg.getVal()<<"	"<<mg.getAsymErrorHi()<<"  "<<sg.getVal()<<"  "<<sg.getAsymErrorHi()<<"  "<<endl;
 	fout.close();
+	ofstream fstatus((fitTag+"mllg"+year+channel+"fitStatus.txt").Data(),ios::app);
+	fstatus<<mass<<"	"<<fitRmin<<"   "<<fitRmax<<"   "<<sta<<"   "<<cov<<"   "<<edm<<"   "<<chi2<<"   "<<nll<<"   "<<stableFit<<"   "<<endl;
+	fstatus.close();
 
 	auto dataHist  = (RooHist*) frame->getHist("data_overlay");
 	//auto curve1= (RooCurve*) frame->getObject(3);  // 1 is index in the list of RooPlot items (see printout from frame->Print("V")
@@ -273,17 +291,17 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 	TString rmin = std::to_string(fitRmin);
 	TString rmax = std::to_string(fitRmax);
 	TString outputBase = gSystem->Getenv("LLGM_SIGFIT_OUTPUT_DIR") ? gSystem->Getenv("LLGM_SIGFIT_OUTPUT_DIR") : ".";
-	TString outDir = outputBase+"/"+channel+year;
+	TString outDir = outputBase+"/"+fitTag+"_sigfit_plots/"+channel+year;
 	gSystem->mkdir(outDir, kTRUE);
 
 	//newC->SaveAs("230320_mllg"+year+channel+mass+"_fitRange_"+rmin+"_"+rmax+"_log"+log+".png");
-	newC->SaveAs(outDir+"/230322_mllg_"+year+channel+mass+"_fitRange_"+rmin+"_"+rmax+"_log"+log+".png");
+	newC->SaveAs(outDir+"/"+fitTag+"_mllg_"+year+channel+mass+"_fitRange_"+rmin+"_"+rmax+"_log"+log+".png");
 }
 
 void sigFit_230317_CBGausConv_Mllg_17m()
 {
 
-/*	fitgge("250", "Mustar","17",250,4500,  "false");
+	fitgge("250", "Mustar","17",250,4500,  "false");
 	fitgge("500", "Mustar","17",500,4800,  "false");
 	fitgge("750", "Mustar","17",600,5150,  "false");
 	fitgge("1000","Mustar","17",800,6000, "false" );
@@ -299,38 +317,12 @@ void sigFit_230317_CBGausConv_Mllg_17m()
 	fitgge("3500","Mustar","17",3300,7800,"false" );
 	fitgge("3750","Mustar","17",3500,8000,"false" );
 	fitgge("4000","Mustar","17",3700,8350,"false" );
-	fitgge("4250","Mustar","17",4000,8500,"false" );
+	fitgge("4250","Mustar","17",3900,8500,"false" );
 	fitgge("4500","Mustar","17",4300,8800,"false" );
 	fitgge("4750","Mustar","17",4400,9050,"false" );
 	fitgge("5000","Mustar","17",4600,9200,"false" );
-	fitgge("5500","Mustar","17",5000,9500,"false");//230725
-	fitgge("6000","Mustar","17",5400,10100,"false");//230725*/
-	fitgge("4250","Mustar","17",3900,8500,"false" );
-
-//	fitgge("250", "Estar", "18",250,4500,  "false");
-//	fitgge("500", "Estar", "18",400,4800,  "false");
-//	fitgge("750", "Estar", "18",600,5000,  "false");
-//	fitgge("1000","Estar", "18",800,6000, "false");
-//	fitgge("1250","Estar", "18",1100,6000,"false");
-//	fitgge("1500","Estar", "18",1300,6000,"false");
-//	fitgge("1750","Estar", "18",1600,6500,"false");
-//	fitgge("2000","Estar", "18",1800,6700,"false");
-//	fitgge("2250","Estar", "18",1900,6800,"false");
-//	fitgge("2500","Estar", "18",2300,7000,"false");
-//	fitgge("2750","Estar", "18",2500,8000,"false");
-//	fitgge("3000","Estar", "18",2800,8400,"false");
-//	fitgge("3250","Estar", "18",3100,8500,"false");
-//	fitgge("3500","Estar", "18",3300,8600,"false");
-//	fitgge("3750","Estar", "18",3500,8600,"false");
-//	fitgge("4000","Estar", "18",3800,8800,"false");
-//	fitgge("4250","Estar", "18",4100,9000,"false");
-//	fitgge("4500","Estar", "18",4400,9200,"false");
-//	fitgge("4750","Estar", "18",4600,9600,"false");
-//	fitgge("5000","Estar", "18",4800,9800,"false");
-//	fitgge("250", "Mustar","18",250,4500,  "false");
-//	fitgge("500", "Mustar","18",400,4800,  "false");
-//	fitgge("750", "Mustar","18",600,5000,  "false");
-//	fitgge("1000","Mustar","18",800,6000, "false");
+	fitgge("5500","Mustar","17",5000,9500,"false");
+	fitgge("6000","Mustar","17",5400,10100,"false");
 //	fitgge("1250","Mustar","18",1100,6000,"false");
 //	fitgge("1500","Mustar","18",1300,6000,"false");
 //	fitgge("1750","Mustar","18",1600,6500,"false");

@@ -56,7 +56,7 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
     setTDRStyle();
     cmsTextSize = .7;
     lumiTextSize = .7;
-    extraText = "Private Work (CMS simulation)";
+    extraText = "Simulation Preliminary";
 
   ////////////////////////////////////////////////////////
   // I m p o r t i n g   R O O T   h i s t o g r a m s  //
@@ -89,10 +89,7 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 	}
 	RooRealVar mllg("mllg","mllg",fitRmin-500,fitRmax+1000);
 	RooRealVar Wpu("Wpu","Wpu",-10,10);
-	RooCategory c("c","c") ;
-	c.defineType("Plus",+1) ;
-	c.defineType("Minus",-1) ;
-	RooDataSet data("data","data",RooArgSet(mllg,c,Wpu),WeightVar(Wpu),Import(*t));
+	RooDataSet data("data","data",RooArgSet(mllg,Wpu),WeightVar(Wpu),Import(*t));
 
 	TH1D* h0 = (TH1D*)f1->Get("sflp_Mllg"); // all weight applied
 	if (!h0) {
@@ -175,13 +172,22 @@ void fitgge(const TString& mass,const TString& channel, const TString& year, con
 
 	frame->GetXaxis()->SetLabelOffset(0.1);
 	frame->GetYaxis()->SetTitleOffset(1.);
-	 gPad->Update();
-	Double_t ymax = gPad->GetFrame( )->GetY2();
-//	cout << " ymax = " << ymax << endl;
-	frame->GetYaxis()->SetRangeUser(0,ymax+20);
+	Double_t ymax = 0.;
+	for (int i = 0; i < dataHist->GetN(); ++i) {
+		const Double_t y = dataHist->GetY()[i] + dataHist->GetErrorYhigh(i);
+		if (y == y && y > ymax) ymax = y;
+	}
+	for (int i = 0; i < curve1->GetN(); ++i) {
+		const Double_t y = curve1->GetY()[i];
+		if (y == y && y > ymax) ymax = y;
+	}
+	if (!(ymax > 0.)) ymax = frame->GetMaximum();
+	if (!(ymax > 0.)) ymax = 1.;
+	Double_t ytop = ymax * 1.25;
+	frame->GetYaxis()->SetRangeUser(0, ytop);
 	TString mmm;
-    TText* txt  = new TText(fitRmax-700,ymax,mass+" GeV");
-    TText* txt1 = new TText(fitRmax-700,ymax*0.95,Form("chi2/NDF = %.2f", chi2));
+    TText* txt  = new TText(fitRmax-700, ytop*0.88, mass+" GeV");
+    TText* txt1 = new TText(fitRmax-700, ytop*0.80, Form("chi2/NDF = %.2f", chi2));
     txt->SetTextSize(0.05);
     txt1->SetTextSize(0.04);
     frame->addObject(txt);
