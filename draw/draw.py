@@ -272,7 +272,7 @@ def draw_one(variable_name: str, blind: bool, filename: str, channel: str, input
     # CMS text
     lumi = "41.5 fb$^{-1}$ (13 TeV)" if "2017" in filename else "59.7 fb$^{-1}$ (13 TeV)"
     ax.text(0.08, 0.90, "CMS", transform=ax.transAxes, fontsize=16, fontweight="bold")
-    ax.text(0.08, 0.83, "Private Work", transform=ax.transAxes, fontsize=12, style="italic")
+    ax.text(0.08, 0.83, "Preliminary", transform=ax.transAxes, fontsize=12, style="italic")
     ax.text(0.98, 1.02, lumi, transform=ax.transAxes, fontsize=12, ha="right")
 
     ax.legend(loc="upper right", fontsize=10, frameon=False)

@@ -20,6 +20,11 @@ void drawR(const TString fname)
   bool save_png = false;
   const char *envSavePng = gSystem->Getenv("DRAW_R_SAVE_PNG");
   if (envSavePng && TString(envSavePng) == "1") save_png = true;
+  bool clean = false;
+  const char *envClean = gSystem->Getenv("DRAW_R_CLEAN");
+  if (envClean && TString(envClean) == "1") clean = true;
+  TString output_suffix = "";
+  if (const char *envSuffix = gSystem->Getenv("DRAW_R_OUTPUT_SUFFIX")) output_suffix = envSuffix;
 
   TString out_dir;
   const char *envBase = gSystem->Getenv("BIAS_WORKSPACE_DIR");
@@ -29,8 +34,9 @@ void drawR(const TString fname)
   TString plot_dir = out_dir + "plots/";
   gSystem->mkdir(plot_dir, kTRUE);
 
-  TString root_out = out_dir + "WgammaBiasStudy_" + fname + ".root";
+  TString root_out = out_dir + "WgammaBiasStudy_" + fname + output_suffix + ".root";
   std::cout << fname << " -> " << root_out << std::endl;
+  if (clean) std::cout << "  clean mode: require fit_status in {0,300} and rErr > 0" << std::endl;
 
   int r_inj = 0;
   int bins = 4000;
@@ -103,17 +109,29 @@ void drawR(const TString fname)
     hist->GetYaxis()->SetTitle("Events");
 
     Double_t r = 0., rHiErr = 0., rLoErr = 0.;
+    Int_t fit_status = 0;
     tree->SetBranchAddress("r", &r);
     tree->SetBranchAddress("rHiErr", &rHiErr);
     tree->SetBranchAddress("rLoErr", &rLoErr);
+    const bool has_fit_status = (tree->GetBranch("fit_status") != nullptr);
+    if (has_fit_status) tree->SetBranchAddress("fit_status", &fit_status);
 
     Long64_t n_under = 0;
     Long64_t n_over = 0;
+    Long64_t n_reject_status = 0;
+    Long64_t n_reject_err = 0;
     const Long64_t nentries = tree->GetEntries();
     for (Long64_t i = 0; i < nentries; ++i) {
       tree->GetEntry(i);
       const double denom = 0.5 * (std::abs(rHiErr) + std::abs(rLoErr));
-      if (denom <= 0.) continue;
+      if (clean && has_fit_status && !(fit_status == 0 || fit_status == 300)) {
+        ++n_reject_status;
+        continue;
+      }
+      if (denom <= 0.) {
+        ++n_reject_err;
+        continue;
+      }
       const double pull = (r - r_inj) / denom;
       if (pull < xmin) ++n_under;
       else if (pull > xmax) ++n_over;
@@ -124,6 +142,8 @@ void drawR(const TString fname)
               << " integral=" << hist->Integral()
               << " under=" << n_under
               << " over=" << n_over
+              << " reject_status=" << n_reject_status
+              << " reject_err=" << n_reject_err
               << " range=[" << xmin << "," << xmax << "]"
               << std::endl;
 
