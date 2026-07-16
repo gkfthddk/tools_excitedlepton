@@ -170,7 +170,7 @@ The intended staged workflow is:
 4. Generate toys and run fits.
    Run `run_toys.sh` and `run_fitdiag.sh`, or submit the generated condor/DAG files.
    This reproduces the old bias grid over masses, truth model, fit model, and 0/1/2 signal injection.
-   The expected fit outputs are `fitdiag/higgsCombine*.FitDiagnostics*.root`.
+   The canonical fit outputs are `fitdiag/fitDiagnostics*.root`.
 
 5. Produce pull histograms and median-pull plots.
    Run `make_pull_hists.sh` followed by `plot_median_pull.sh`.
@@ -179,8 +179,10 @@ The intended staged workflow is:
 
 6. Summarize FitDiagnostics numerically.
    Use `summarize_fitdiag_params.C` to extract `median_r`, `median_pull`, fit status, and selected
-   postfit parameters into CSV. The AN-ready summaries are stored in `tables/`, with the compact
+   postfit parameters into CSV. Candidate summaries are stored in `tables/`, with the compact
    decision table in `tables/summary_metrics.csv`.
+   Use `summarize_fitdiag_status.C` to record the exact `tree_fit_sb.fit_status` distribution by
+   mass and fit model. A fit is good when `fit_status >= 0 && fit_status % 100 == 0`.
 
 7. Inspect residual pathologies.
    Use `plot_fit_process.C` for representative toys where the median-pull plots show visible drift.
@@ -192,10 +194,9 @@ The intended staged workflow is:
    from the tracked repo.
 
 9. Decide the AN statement.
-   The criterion used here is the size and pattern of `median_pull` versus mass and injection.
-   Large failures or `|median pull| > 1` would require another seed/table or fit-stability iteration.
-   The current summaries show only residual mass-dependent drift, so the setup is adequate for the
-   AN conclusion.
+   Evaluate both the size and pattern of `median_pull` and the fixed-model fit-status distribution
+   versus mass and injection. Make the acceptance statement only after selecting the final setup and
+   regenerating the plots and tables from that production.
 
 ## Quantitative summary
 
@@ -207,16 +208,11 @@ Current largest absolute median pulls in the packaged FitDiagnostics summaries:
 - `vv`: max `0.691` at 1000 GeV in the 2s injection; 14 fit/mass rows above `|0.5|`, none above `|1|`.
 - `atlas`: max `0.403` at 3500 GeV in the 2s injection, no point above `|0.5|`.
 
-The atlas-truth plots and tables use the merged final result:
-`workspaces_2018e_fixedmc_vv_signal_old_test36_merged_final`. This keeps the full mass grid from
-`test34` and replaces only the 250 GeV FitDiagnostics inputs with the corrected `test36` run.
-The corrected 250 GeV atlas-truth VV rows are now stable at about `-0.099` for 1s and `-0.143`
-for 2s median pull.
+These packaged summaries are retained as diagnostics while the final setup is
+being selected. They must not be mixed with the future full production.
 
 ## AN conclusion
 
-The packaged final plots are acceptable for AN review: no truth/injection summary exceeds
-`|median pull| = 1`, and the updated atlas-truth result removes the previous low-mass failure.
-
-One caveat: the atlas-truth package is a controlled merge of a full-grid run plus the corrected
-250 GeV rerun. Regenerate from `make_bias_setup.py` if a fully fresh all-mass production is needed.
+The final AN acceptance statement is pending selection of the stabilized
+workspace and FitDiagnostics setup. After that decision, produce a fresh full
+grid and regenerate the status summaries and median-pull plots from it.
