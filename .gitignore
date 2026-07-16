@@ -39,3 +39,33 @@ bias_*/
 
 # Fit-process examples are generated outputs; keep existing tracked files, ignore new ones.
 an_bias_study_final/fit_process/
+
+# Local analysis-note and spreadsheet references are not repository artifacts.
+AN/
+Cross-section_230626.xlsx
+
+# Legacy top-level fit outputs accidentally written outside sigfit/.
+/230719mllgMUO*.txt
+
+# Limit production outputs and pre-AN archives. Keep only the current compact
+# systematic input from the dated production directory.
+limit/archive_pre_AN260710/
+limit/AN260710_limit_20260710/*
+!limit/AN260710_limit_20260710/signal_shape_systematics_AN260710_v4.tsv
+limit/systematics_validation/*_masspoints.tsv
+
+# Signal-fit scans, failed attempts, and duplicated source outputs.
+sigfit/archive_260710_intermediate/
+sigfit/archive_260710_range_scan/
+sigfit/AN_260710_scale_shift_final/
+sigfit/AN_260710_scale_shift_final_v2/
+sigfit/AN_260710_sigfit_final/source_outputs/
+sigfit/egm_fit_stability_test*/
+sigfit/egm_resolution_fit_results_stable/
+sigfit/muon_nominal_fit_results_stable/
+sigfit/muon_nominal_fit_stability_test/
+sigfit/muon_resolution_fit_results/
+sigfit/muon_resolution_fit_results_stable/
+sigfit/muon_resolution_fit_stability_test*/
+sigfit/muon_resolution_fit_test/
+sigfit/rerun_backup/
