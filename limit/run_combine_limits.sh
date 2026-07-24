@@ -13,6 +13,10 @@ Options:
   --min-mass N          Minimum mass to run (optional)
   --max-mass N          Maximum mass to run (optional)
   --step N              Step size filter (optional)
+  --robust-minimizer    Enable pre-scan, pre-fit, and Simplex fallback
+  --r-min N             POI lower bound in robust mode (default: 0)
+  --r-max N             POI upper bound in robust mode (default: 5)
+  --log-dir DIR         Per-mass Combine logs (default: OUTPUT_DIR/logs)
   --dry-run             Print commands without running
   -h, --help            Show this help
 EOF
@@ -25,6 +29,10 @@ COMBINE_CMD="combine"
 MIN_MASS=""
 MAX_MASS=""
 STEP=""
+ROBUST_MINIMIZER=0
+R_MIN="0"
+R_MAX="5"
+LOG_DIR=""
 DRY_RUN=0
 
 while [[ $# -gt 0 ]]; do
@@ -57,6 +65,22 @@ while [[ $# -gt 0 ]]; do
       STEP="$2"
       shift 2
       ;;
+    --robust-minimizer)
+      ROBUST_MINIMIZER=1
+      shift 1
+      ;;
+    --r-min)
+      R_MIN="$2"
+      shift 2
+      ;;
+    --r-max)
+      R_MAX="$2"
+      shift 2
+      ;;
+    --log-dir)
+      LOG_DIR="$2"
+      shift 2
+      ;;
     --dry-run)
       DRY_RUN=1
       shift 1
@@ -73,7 +97,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-mkdir -p "${OUTPUT_DIR}"
+LOG_DIR="${LOG_DIR:-${OUTPUT_DIR}/logs}"
+mkdir -p "${OUTPUT_DIR}" "${LOG_DIR}"
 shopt -s nullglob
 cards=( "${INPUT_DIR}/combine_${CHANNEL}_"*.txt )
 if (( ${#cards[@]} == 0 )); then
@@ -114,11 +139,46 @@ for mass in "${sorted[@]}"; do
   fi
   card="${INPUT_DIR}/combine_${CHANNEL}_${mass}.txt"
   out="${OUTPUT_DIR}/higgsCombineTest.AsymptoticLimits.${CHANNEL}${mass}.root"
+  log="${LOG_DIR}/combine_${CHANNEL}_${mass}.log"
+  tag=".${CHANNEL}${mass}_run"
+  temporary="higgsCombine${tag}.AsymptoticLimits.mH120.root"
+  combine_args=(-M AsymptoticLimits "${card}" --run blind -n "${tag}")
+  if (( ROBUST_MINIMIZER == 1 )); then
+    combine_args+=(
+      --rMin "${R_MIN}"
+      --rMax "${R_MAX}"
+      --cminPreScan
+      --cminPreFit 1
+      --cminDefaultMinimizerStrategy=0
+      --cminFallbackAlgo Minuit2,Simplex,0:0.1
+      --X-rtd MINIMIZER_freezeDisassociatedParams
+    )
+  fi
   if (( DRY_RUN == 1 )); then
-    echo "${COMBINE_CMD} -M AsymptoticLimits ${card} --run blind"
-    echo "mv higgsCombineTest.AsymptoticLimits.mH120.root ${out}"
+    printf '%q ' "${COMBINE_CMD}" "${combine_args[@]}"
+    printf '> %q 2>&1\n' "${log}"
+    printf 'mv %q %q\n' "${temporary}" "${out}"
     continue
   fi
-  "${COMBINE_CMD}" -M AsymptoticLimits "${card}" --run blind
-  mv higgsCombineTest.AsymptoticLimits.mH120.root "${out}"
+  echo "Running ${CHANNEL} mass ${mass}"
+  if ! "${COMBINE_CMD}" "${combine_args[@]}" > "${log}" 2>&1; then
+    echo "Combine exited nonzero for ${CHANNEL} mass ${mass}: ${log}" >&2
+    tail -n 40 "${log}" >&2
+    exit 1
+  fi
+  if grep -Eq \
+    'MultiDimFit failed|Initial minimization failed|Minimization ended with latest status != 0 or 1|WARNING:.*fit.*failed' \
+    "${log}"; then
+    echo "Combine reported a fit failure for ${CHANNEL} mass ${mass}: ${log}" >&2
+    grep -En \
+      'MultiDimFit failed|Initial minimization failed|Minimization ended with latest status != 0 or 1|WARNING:.*fit.*failed' \
+      "${log}" >&2
+    exit 1
+  fi
+  if [[ ! -s "${temporary}" ]]; then
+    echo "Missing Combine ROOT output for ${CHANNEL} mass ${mass}: ${temporary}" >&2
+    exit 1
+  fi
+  mv "${temporary}" "${out}"
+  grep -E 'Expected ( 2.5|16.0|50.0|84.0|97.5)%' "${log}" || true
 done
