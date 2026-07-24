@@ -80,6 +80,7 @@ Bias-study setup:
 python3 make_bias_setup.py --help
 python3 utils/datacard_builder.py --help
 python3 utils/workspace_builder.py --help
+python3 summarize_bias_closure.py --help
 ```
 
 Final limit workflow:
@@ -161,6 +162,13 @@ sigfit/fit_signal_scale_final.C
 sigfit/run_260710_scale_fits.sh
 ```
 
+Stable utilities for the remaining signal-variation fits are:
+
+```bash
+sigfit/fit_muon_resolution_from_hist.C
+sigfit/fit_signal_variation_stable.C
+```
+
 Scale fits keep the final nominal line shape fixed and fit the shifted mean.
 Five points require a conditional large-`n` RooCBShape regularization after the
 unmodified nominal-parameter fit fails numerically. The fallback is recorded in
@@ -187,20 +195,16 @@ the largest muon migration is below `2e-7` and is numerical precision. This is
 not a shifted-selection acceptance calculation and does not replace the AN
 assignments.
 
-Before regenerating final datacards:
+The v4 shape-workspace file production is complete: each of
+`2017e`, `2018e`, `2017m`, and `2018m` contains 22 ROOT workspaces. The v5
+background-decorrelated workspace production is also complete with 22 ROOT
+workspaces in each category. The v5 datacard stage contains 44 cards per
+channel and `combined_v5/` contains 22 combined cards per channel.
 
-1. Regenerate shape workspaces in a fresh directory using the final nominal
-   fit files and the corrected v4 table.
-2. Validate 22 ROOT workspaces per year/channel and confirm scale nuisance
-   objects plus nominal-PDF agreement.
-3. Only then regenerate datacards, combined cards, Combine outputs, tables, and
-   plots.
-
-The fresh workspace target is
-`limit/AN260710_limit_20260710/shape_workspaces_v4/{2017e,2018e,2017m,2018m}`.
-Completion requires 22 ROOT files in each directory. At the time of this
-update, workspace regeneration was in progress and final validation was still
-pending.
+The final v5 Combine production is not yet complete. Do not generate or quote
+final tables and plots until both `outputs_v5/eeg` and `outputs_v5/mmg` contain
+all 22 expected ROOT results and every corresponding log passes the explicit
+error checks. Never summarize a partial mass grid as the final result.
 
 The existing workspaces under
 `limit/AN260710_limit_20260710/shape_workspaces/` predate the v3 scale table and
@@ -274,8 +278,10 @@ fixed-fit medians remain below 0.5, with maximum absolute values 0.371 for
 Dijet truth, 0.339 for VV truth, and 0.343 for Atlas truth. The M2000 fixed
 Dijet strategy-0 fits themselves are clean in both VV and Atlas truth:
 1,800/1,800 rows have valid status and nonzero uncertainty. Strategy 0 is
-therefore validated for M2000, while complete 18e bias-study closure still
-requires an explicit fit-status acceptance/reporting decision.
+therefore validated for M2000. The 2018 electron fixed-model closure passes
+the `|median pull| < 0.5` criterion for both inclusive and clean samples. Use
+the inclusive result as primary, the clean result as a robustness check, and
+always report bad-status and invalid-error fractions explicitly.
 
 `make_bias_setup.py` supports `--toy-seed`; use an explicit seed for independent
 validation productions. The code default for the M2000 fixed Dijet fit is the
@@ -312,6 +318,25 @@ The next focused diagnostic is to keep the production configuration unchanged,
 classify the 22 failures by boundary/interior location and encoded status, and
 run likelihood profiles for a small representative subset. Final reporting
 must retain the bad-status fraction and compare inclusive versus clean medians.
+
+### Other-Channel 100-Toy Validation
+
+The 2017 electron, 2017 muon, and 2018 muon orthogonal-Dijet validations are
+complete for all three truth models. Each of the nine setup directories has 22
+workspaces, 66 toy outputs, 198 canonical FitDiagnostics outputs, and six
+additional stage-diagnostic outputs. The independent toy seeds are `654322`,
+`654323`, and `654324`, respectively.
+
+The maximum absolute fixed-model median pulls, comparing both inclusive and
+clean samples, are 0.396 for 2017 electron, 0.473 for 2017 muon, and 0.504 for
+2018 muon. The first two channels pass the strict `< 0.5` criterion. The 2018
+muon result is a marginal failure at Dijet truth, 2-sigma injection, M500,
+fixed Atlas. Do not label that channel closed or tune global fit bounds from
+this single point; inspect the affected and nearby masses with the unchanged
+production settings at 0-, 1-, and 2-sigma injections first.
+
+The helper `prepare_other_channels_100toy.sh` reproduces these setups. Generated
+`ws_*` setup directories and `bias_report_*` reports remain untracked outputs.
 
 Default 2018 electron dimensionless background seeds:
 

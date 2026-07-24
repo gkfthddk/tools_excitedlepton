@@ -105,6 +105,43 @@ an_bias_study_final/old_vs_new/
 New `an_bias_study_final/fit_process/` files are ignored because they are
 generated examples. Existing tracked examples remain tracked.
 
+### Orthogonal-Dijet validation
+
+The validated 2018 electron fixedMC production uses the final
+`260710rangefix_final` signal fit, the
+`dimensionless_rawmapped_fixed_endpoint_orthodijet` background basis, an
+explicit toy seed, and Minuit strategy 0 for the fixed M2000 Dijet fit. New
+setups must be generated in fresh directories; do not reuse old workspaces or
+datacards after changing the basis or seeds.
+
+Closure reports are built directly from canonical `fitDiagnostics*.root`
+files. For the 2018 electron 300-toy production:
+
+```bash
+python summarize_bias_closure.py \
+  --input dijet:18edijet:ws_18e_dj_ortho_250-6000_t300_seed654321_s0 \
+  --input vv:18evv:ws_18e_vv_ortho_250-6000_t300_seed654321_s0 \
+  --input atlas:18eatlas:ws_18e_at_ortho_250-6000_t300_seed654321_s0 \
+  --expected-files 198 \
+  --expected-toys 300 \
+  --output-dir bias_report_18e_ortho_t300_s654321
+```
+
+The primary result is the inclusive median pull. The clean median, requiring
+`fit_status >= 0 && fit_status % 100 == 0`, is a robustness check; bad-status
+fractions must always be reported. Current closure checkpoints are:
+
+| Category | Toys | Max fixed inclusive | Max fixed clean | Criterion |
+|---|---:|---:|---:|---|
+| 2018e | 300 | 0.347 | 0.371 | pass |
+| 2017e | 100 | 0.396 | 0.396 | pass |
+| 2017m | 100 | 0.473 | 0.473 | pass |
+| 2018m | 100 | 0.504 | 0.504 | marginal fail |
+
+The other-channel setup helper is `prepare_other_channels_100toy.sh`. Its
+generated `ws_*` directories and `bias_report_*` outputs are reproducible and
+must remain untracked.
+
 ## Signal Fits
 
 Signal-fit macros live in `sigfit/`. Compile/load validation:
@@ -121,6 +158,8 @@ for m in \
   sigFit_230317_CBGausConv_Mllg_17m.C \
   sigFit_230317_CBGausConv_Mllg_18e.C \
   sigFit_230317_CBGausConv_Mllg_18m.C \
+  fit_muon_resolution_from_hist.C \
+  fit_signal_variation_stable.C \
   sigfitparam_year.C; do
   root -l -b -q -e "gROOT->LoadMacro(\"${m}++\");"
 done
@@ -188,12 +227,15 @@ LLGM_DRAW_OUTPUT_DIR=draw/plots
 ## Final Limit Workflow
 
 Final limit scripts live in `limit/`. See `limit/README.md` for details.
-The high-level flow is:
+For the current AN260710 production, use the corrected v4 signal-shape table
+and v4 signal workspaces, then create v5 copies with year/channel-decorrelated
+background parameters. The high-level flow is:
 
-1. `limit/make_datacards_eeg_1718.sh`
-2. `limit/make_combine_cards_1718.sh`
-3. `limit/run_combine_limits.sh`
-4. `limit/draw_limits.py`
+1. `limit/decorrelate_background_workspaces.py`
+2. `limit/make_datacards_eeg_1718.sh`
+3. `limit/make_combine_cards_1718.sh --decorrelated-background`
+4. `limit/run_combine_limits.sh --robust-minimizer`
+5. `limit/draw_limits.py`
 
 Example command preview:
 
@@ -234,15 +276,15 @@ python limit/draw_limits.py \
   --include-theory
 ```
 
-## Current Systematics Goal
+## Current Systematics State
 
-Systematics to implement in datacards:
+The final nominal signal basis is `260710rangefix_final`. The corrected
+`signal_shape_systematics_AN260710_v4.tsv` table contains 88 complete rows.
+Scale variations are parametric shape nuisances; resolution yield effects use
+the AN Table 12 `lnN` assignments.
 
-- electron/photon energy scale and resolution;
-- muon momentum scale and resolution;
-- signal mean mass uncertainty, added in quadrature;
-- all represented as log-normal (`lnN`) uncertainties.
-
-Prefer extending existing datacard scripts rather than rewriting the workflow.
-Ask for missing file paths for variation inputs, final Combine outputs, or
-k-factor tables when needed.
+Both v4 and background-decorrelated v5 workspace sets contain 22 ROOT files in
+each of `2017e`, `2018e`, `2017m`, and `2018m`. The v5 per-year and combined
+cards are also complete. Final v5 Combine output production is still in
+progress, so do not produce final tables or plots until both channels contain
+all 22 expected limit ROOT files and their logs pass failure checks.

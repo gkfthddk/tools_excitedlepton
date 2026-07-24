@@ -163,7 +163,8 @@ muon channel.
 ./run_combine_limits.sh \
   --channel eeg \
   --input-dir combined/eeg \
-  --output-dir outputs/eeg
+  --output-dir outputs/eeg \
+  --robust-minimizer
 ```
 
 For a command preview without running Combine:
@@ -173,8 +174,14 @@ For a command preview without running Combine:
   --channel eeg \
   --input-dir combined/eeg \
   --output-dir outputs/eeg \
+  --robust-minimizer \
   --dry-run
 ```
+
+`--robust-minimizer` enables a pre-scan, pre-fit, strategy-0 Migrad, Simplex
+fallback, and `MINIMIZER_freezeDisassociatedParams`. Each mass writes a log
+under `OUTPUT_DIR/logs`; the runner stops if Combine reports a minimization
+failure instead of accepting a potentially invalid ROOT result.
 
 Extract the expected-limit table:
 
@@ -422,6 +429,55 @@ older `signal_mean_lnN.tsv` or legacy fixed `eg_scale_<year>` line.
 `make_combine_cards_1718.sh --rewrite-workspaces` preserves the legacy
 relative workspace path rewrite, but it is off by default because absolute
 workspace paths are safer for the current workflow.
+
+### Background correlations
+
+Background shape parameters and the discrete PDF index must be independent for
+each year and channel. Build background-decorrelated copies of the final signal
+workspaces before combining cards:
+
+```bash
+python decorrelate_background_workspaces.py \
+  --channel eeg \
+  --input-2017 AN260710_limit_20260710/shape_workspaces_v4/2017e \
+  --input-2018 AN260710_limit_20260710/shape_workspaces_v4/2018e \
+  --output-2017 AN260710_limit_20260710/shape_workspaces_v5/2017e \
+  --output-2018 AN260710_limit_20260710/shape_workspaces_v5/2018e
+
+python decorrelate_background_workspaces.py \
+  --channel mmg \
+  --input-2017 AN260710_limit_20260710/shape_workspaces_v4/2017m \
+  --input-2018 AN260710_limit_20260710/shape_workspaces_v4/2018m \
+  --output-2017 AN260710_limit_20260710/shape_workspaces_v5/2017m \
+  --output-2018 AN260710_limit_20260710/shape_workspaces_v5/2018m
+```
+
+The resulting background variables are named, for example,
+`dijet_0_2017_eeg` and `pdf_index_2018_mmg`. Generate per-year cards with the
+v5 workspace paths, then combine them using:
+
+```bash
+./make_combine_cards_1718.sh \
+  --channel eeg \
+  --input-dir cards_v5/eeg \
+  --output-dir combined_v5/eeg \
+  --decorrelated-background
+```
+
+Without `--decorrelated-background`, the script retains the legacy shared
+background names for compatibility and should not be used for the final
+multi-year production.
+
+For the current AN260710 production, both `shape_workspaces_v4/` and the
+background-decorrelated `shape_workspaces_v5/` contain 22 ROOT workspaces in
+each of `2017e`, `2018e`, `2017m`, and `2018m`. The v5 card production has 44
+per-year cards per channel, and `combined_v5/` has 22 combined cards per
+channel.
+
+The v5 Combine output scan is still incomplete. Final tables and plots must
+wait until `outputs_v5/eeg` and `outputs_v5/mmg` each contain all 22 expected
+ROOT results and their logs pass the error checks in `run_combine_limits.sh`.
+Do not use a partial grid as a final result.
 
 ## Luminosity Correlations
 
