@@ -34,3 +34,23 @@ root -l -b -q drawANsigFit_230407_CBGausConv_Mllg.C
 ```
 
 `LLGM_SIGFIT_OUTPUT_DIR` controls where plot directories are created. Fit-result `.txt` files are kept in this directory as imported reference outputs.
+
+## Systematic variation fits
+
+The stable EGM variation fitter covers both signal channels and years:
+
+```bash
+root -l -b -q \
+  'fit_signal_variation_stable.C+("EGMboth","both","signal_variation_fit_results_stable","/path/to/Analysis_SignalTree/output","signal_variation_fit_plots_stable")'
+```
+
+The dedicated muon-resolution fitter reads the muon-systematic signal trees:
+
+```bash
+root -l -b -q \
+  'fit_muon_resolution_from_hist.C+("both","muon_resolution_fit_results_stable","/path/to/Analysis_SignalTree_muonsyst/output","muon_resolution_fit_plots_stable")'
+```
+
+Both macros also provide a `*_one` entry point for focused mass-point checks.
+Generated fit-result and plot directories are reproducible outputs and should
+not be committed.
