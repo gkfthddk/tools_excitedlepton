@@ -237,6 +237,82 @@ a shifted-selection acceptance calculation, and it is not a datacard input.
 
 ## Bias-Study Notes
 
+### Orthogonal-Dijet 300-Toy Validation
+
+The strategy-0 validation for the 2018 electron orthogonal-Dijet setup is
+complete. The validated fresh setup directories are:
+
+```bash
+ws_18e_dj_ortho_250-6000_t300_seed654321_s0/
+ws_18e_vv_ortho_250-6000_t300_seed654321_s0/
+ws_18e_at_ortho_250-6000_t300_seed654321_s0/
+```
+
+All three use the final `AN_260710rangefix_final` 2018 Estar signal fit, the
+`dimensionless_rawmapped_fixed_endpoint_orthodijet` background basis, 300 toys,
+independent toy seed `654321`, and explicit
+`--fixedmc-m2000-dijet-strategy 0`. The 22-point grid is 250--5000 GeV in
+250-GeV steps plus 5500 and 6000 GeV. Each truth setup produced 22 workspaces,
+66 toy outputs, 198 canonical FitDiagnostics outputs, six additional 250-GeV
+stage-1 diagnostic outputs, and three median-pull plots. The VV POST node had a
+transient ROOT bus error after the fits completed; rerunning only
+`make_pull_hists.sh` and `plot_median_pull.sh` completed successfully.
+
+All fixed-model median pulls are within `|median pull| < 0.5`. The largest
+absolute values are 0.35 for Dijet truth, 0.34 for VV truth, and 0.314 for
+Atlas truth. A direct audit of all 178,200 `tree_fit_sb` rows found bad encoded
+fit status in 1,283/59,400 Dijet-truth rows, 5/59,400 VV-truth rows, and
+68/59,400 Atlas-truth rows. For Dijet truth this splits into 526/39,600 fixed
+fits (1.33%) and 757/19,800 Envelope fits (3.82%); the worst fixed file is
+250-GeV 0s VV at 22/300 (7.33%). Current median-pull histograms include rows
+with bad status when their uncertainty is defined, so final reporting must
+show the bad-status fractions and compare inclusive versus clean medians.
+
+Seven Dijet-truth rows have zero `rErr` and status `-1`: four fixed-fit rows
+(500-GeV 0s VV/Atlas and 250-GeV 2s VV/Atlas) and three Envelope rows. Clean
+fixed-fit medians remain below 0.5, with maximum absolute values 0.371 for
+Dijet truth, 0.339 for VV truth, and 0.343 for Atlas truth. The M2000 fixed
+Dijet strategy-0 fits themselves are clean in both VV and Atlas truth:
+1,800/1,800 rows have valid status and nonzero uncertainty. Strategy 0 is
+therefore validated for M2000, while complete 18e bias-study closure still
+requires an explicit fit-status acceptance/reporting decision.
+
+`make_bias_setup.py` supports `--toy-seed`; use an explicit seed for independent
+validation productions. The code default for the M2000 fixed Dijet fit is the
+validated strategy 0; strategy 1 remains available only for explicit A/B
+diagnostics. The earlier 100-toy orthogonal results are reference results; use
+these 300-toy directories for the final strategy decision.
+
+### M250 Dijet-Truth 0s VV Failure Diagnosis
+
+The 22/300 bad-status rows in the 250-GeV 0s Dijet-truth to fixed-VV fit are
+not resolved by opening the signal-strength range below zero. A focused
+20-toy strategy-0 test with `rMin=-2` reduced the encoded bad-status count from
+2/20 to 1/20, but 9/20 fits then landed at the new `r=-2` boundary, the median
+pull moved from approximately zero to `-1.407`, and the log contained 137
+negative-event or NaN warnings. The two nominally recovered canonical failures
+both moved to `r` approximately `-2`; this is not a valid recovery.
+
+For this 250-GeV 0s study, retain `rMin=0` and strategy 0. Do not use
+`rMin=-2` as a production prescription or launch the corresponding 300-toy
+variant. This analysis-specific result overrides the generic low-mass
+`rMin=-2` example in the bias-study skill. Do not add a mass-specific fit
+treatment unless representative boundary and interior failures first show a
+common, physically valid cause in likelihood-profile and VV-parameter checks.
+
+The preserved exploratory tools and comparison output are:
+
+```bash
+ws_18e_dj_ortho_250-6000_t300_seed654321_s0/run_diagnose_m250_0s_vv_rminm2.sh
+ws_18e_dj_ortho_250-6000_t300_seed654321_s0/summarize_m250_0s_vv_diagnostic.py
+ws_18e_dj_ortho_250-6000_t300_seed654321_s0/diagnostics/m250_djtruth_0s_vv_status_comparison.csv
+```
+
+The next focused diagnostic is to keep the production configuration unchanged,
+classify the 22 failures by boundary/interior location and encoded status, and
+run likelihood profiles for a small representative subset. Final reporting
+must retain the bad-status fraction and compare inclusive versus clean medians.
+
 Default 2018 electron dimensionless background seeds:
 
 ```bash
