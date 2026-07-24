@@ -94,7 +94,6 @@ python3 limit/draw_limits.py --help
 Common diagnostic scripts:
 
 ```bash
-run_plot_fit_auto.sh
 run_plot_fit_bias.sh
 run_plot_fit_bias_topn.sh
 run_profile_scan.sh

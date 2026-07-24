@@ -31,6 +31,11 @@ workspaces_*/workflow.dag.*
 test_*/
 bias_*/
 
+# Short-name bias productions, comparisons, and local setup archives.
+/ws_*/
+/cmp_*/
+/.workspace_archive_*/
+
 # Keep curated AN outputs and lightweight setup/configuration files trackable.
 !an_bias_study_final/**/*.png
 !an_bias_study_final/**/*.txt

@@ -184,49 +184,6 @@ bool has_explicit_value(double value) {
   return std::isfinite(value);
 }
 
-int find_problem_entry(TTree *tree, double r_threshold = 0.5, bool choose_largest_r = true) {
-  if (!tree) return -1;
-
-  double r = 0.0;
-  tree->SetBranchStatus("*", 0);
-  tree->SetBranchStatus("r", 1);
-  tree->SetBranchAddress("r", &r);
-
-  int best_entry = -1;
-  double best_r = choose_largest_r ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-
-  const Long64_t nentries = tree->GetEntries();
-  for (Long64_t i = 0; i < nentries; ++i) {
-    tree->GetEntry(i);
-    if (r <= r_threshold) continue;
-    if (choose_largest_r) {
-      if (r > best_r) {
-        best_r = r;
-        best_entry = static_cast<int>(i);
-      }
-    } else {
-      if (r < best_r) {
-        best_r = r;
-        best_entry = static_cast<int>(i);
-      }
-    }
-  }
-
-  if (best_entry < 0) {
-    best_r = -std::numeric_limits<double>::infinity();
-    for (Long64_t i = 0; i < nentries; ++i) {
-      tree->GetEntry(i);
-      if (r > best_r) {
-        best_r = r;
-        best_entry = static_cast<int>(i);
-      }
-    }
-  }
-
-  tree->SetBranchStatus("*", 1);
-  return best_entry;
-}
-
 int find_most_biased_entry(TTree *tree, double target_r = 1.0, double r_threshold = 0.5) {
   if (!tree) return -1;
 
@@ -263,35 +220,6 @@ int find_most_biased_entry(TTree *tree, double target_r = 1.0, double r_threshol
 
   tree->SetBranchStatus("*", 1);
   return best_entry;
-}
-
-std::vector<std::pair<double, int>> find_top_problem_entries(TTree *tree, int n_to_draw = 3, double r_threshold = 0.5) {
-  std::vector<std::pair<double, int>> values;
-  if (!tree || n_to_draw <= 0) return values;
-
-  double r = 0.0;
-  tree->SetBranchStatus("*", 0);
-  tree->SetBranchStatus("r", 1);
-  tree->SetBranchAddress("r", &r);
-
-  const Long64_t nentries = tree->GetEntries();
-  for (Long64_t i = 0; i < nentries; ++i) {
-    tree->GetEntry(i);
-    if (r > r_threshold) values.emplace_back(r, static_cast<int>(i));
-  }
-  if (values.empty()) {
-    for (Long64_t i = 0; i < nentries; ++i) {
-      tree->GetEntry(i);
-      values.emplace_back(r, static_cast<int>(i));
-    }
-  }
-
-  std::sort(values.begin(), values.end(),
-            [](const std::pair<double, int> &a, const std::pair<double, int> &b) { return a.first > b.first; });
-  if ((int)values.size() > n_to_draw) values.resize(n_to_draw);
-
-  tree->SetBranchStatus("*", 1);
-  return values;
 }
 
 std::vector<std::pair<double, int>> find_top_biased_entries(TTree *tree,
@@ -982,62 +910,6 @@ void plot_fit_process_compare_entry(const char *workspace_path,
   plot_fit_process_compare(workspace_path, toy_file_path, fitdiag_path, toy_index, card_path, out_png, selected_r, selected_target_r, selected_fit_status, selected_rerr);
 }
 
-void plot_fit_process_compare_bias_auto(const char *workspace_path,
-                                       const char *toy_file_path,
-                                       const char *fitdiag_path,
-                                       double target_r,
-                                       const char *card_path = "",
-                                       const char *out_png = "fit_process_compare_bias.png",
-                                       double r_threshold = -1e9) {
-  TFile fdfile(fitdiag_path, "READ");
-  TTree *tree = dynamic_cast<TTree *>(fdfile.Get("tree_fit_sb"));
-  if (!tree) {
-    std::cerr << "Failed to get tree_fit_sb from " << fitdiag_path << std::endl;
-    return;
-  }
-  const int entry = find_most_biased_entry(tree, target_r, r_threshold);
-  if (entry < 0) {
-    std::cerr << "Failed to find a biased entry in " << fitdiag_path << std::endl;
-    return;
-  }
-  double selected_r = -1.0;
-  double selected_rloerr = 0.0;
-  double selected_rhierr = 0.0;
-  double selected_rerr = std::numeric_limits<double>::quiet_NaN();
-  int selected_fit_status = -999;
-  tree->SetBranchStatus("*", 0);
-  tree->SetBranchStatus("r", 1);
-  const bool has_fit_status = (tree->GetBranch("fit_status") != nullptr);
-  const bool has_asym_err = (tree->GetBranch("rLoErr") != nullptr && tree->GetBranch("rHiErr") != nullptr);
-  if (has_fit_status) tree->SetBranchStatus("fit_status", 1);
-  if (has_asym_err) {
-    tree->SetBranchStatus("rLoErr", 1);
-    tree->SetBranchStatus("rHiErr", 1);
-  }
-  tree->SetBranchAddress("r", &selected_r);
-  if (has_fit_status) tree->SetBranchAddress("fit_status", &selected_fit_status);
-  if (has_asym_err) {
-    tree->SetBranchAddress("rLoErr", &selected_rloerr);
-    tree->SetBranchAddress("rHiErr", &selected_rhierr);
-  }
-  tree->GetEntry(entry);
-  if (has_asym_err) {
-    selected_rerr = 0.5 * (std::fabs(selected_rloerr) + std::fabs(selected_rhierr));
-  }
-  tree->SetBranchStatus("*", 1);
-  std::cout << "Auto-selected biased tree entry " << entry << " -> toy_" << (entry + 1)
-            << " r=" << selected_r << " target_r=" << target_r
-            << " using r threshold " << r_threshold;
-  if (has_asym_err) std::cout << " tree_rErr=" << selected_rerr;
-  if (has_fit_status) {
-    std::cout << " fit_status=" << selected_fit_status
-              << " decoded st=" << decode_tree_fit_status(selected_fit_status)
-              << " cq=" << decode_tree_cov_qual(selected_fit_status);
-  }
-  std::cout << std::endl;
-  plot_fit_process_compare_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out_png, selected_r, target_r, selected_fit_status, selected_rerr);
-}
-
 void plot_fit_process_compare_topbias(const char *workspace_path,
                                       const char *toy_file_path,
                                       const char *fitdiag_path,
@@ -1113,66 +985,6 @@ void plot_fit_process_entry(const char *workspace_path,
   const int toy_index = tree_entry + 1;
   std::cout << "Using tree entry " << tree_entry << " -> toy_" << toy_index << std::endl;
   plot_fit_process(workspace_path, toy_file_path, fitdiag_path, toy_index, card_path, out_png, selected_r, selected_target_r);
-}
-
-void plot_fit_process_auto(const char *workspace_path,
-                           const char *toy_file_path,
-                           const char *fitdiag_path,
-                           const char *card_path = "",
-                           const char *out_png = "fit_process_auto.png",
-                           double r_threshold = 0.5) {
-  TFile fdfile(fitdiag_path, "READ");
-  TTree *tree = dynamic_cast<TTree *>(fdfile.Get("tree_fit_sb"));
-  if (!tree) {
-    std::cerr << "Failed to get tree_fit_sb from " << fitdiag_path << std::endl;
-    return;
-  }
-  const int entry = find_problem_entry(tree, r_threshold, true);
-  if (entry < 0) {
-    std::cerr << "Failed to find a valid entry in " << fitdiag_path << std::endl;
-    return;
-  }
-  double selected_r = -1.0;
-  tree->SetBranchStatus("*", 0);
-  tree->SetBranchStatus("r", 1);
-  tree->SetBranchAddress("r", &selected_r);
-  tree->GetEntry(entry);
-  tree->SetBranchStatus("*", 1);
-  std::cout << "Auto-selected toy_" << (entry + 1)
-            << " (entry " << entry << ")"
-            << " r=" << selected_r
-            << " using r threshold " << r_threshold << std::endl;
-  plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out_png, selected_r, std::numeric_limits<double>::quiet_NaN());
-}
-
-void plot_fit_process_topr(const char *workspace_path,
-                           const char *toy_file_path,
-                           const char *fitdiag_path,
-                           const char *card_path = "",
-                           const char *out_prefix = "fit_process_topr",
-                           int n_to_draw = 3,
-                           double r_threshold = 0.5) {
-  TFile fdfile(fitdiag_path, "READ");
-  TTree *tree = dynamic_cast<TTree *>(fdfile.Get("tree_fit_sb"));
-  if (!tree) {
-    std::cerr << "Failed to get tree_fit_sb from " << fitdiag_path << std::endl;
-    return;
-  }
-
-  const auto top_entries = find_top_problem_entries(tree, n_to_draw, r_threshold);
-  if (top_entries.empty()) {
-    std::cerr << "No entries found in " << fitdiag_path << std::endl;
-    return;
-  }
-
-  for (const auto &item : top_entries) {
-    const int entry = item.second;
-    const double r = item.first;
-    TString out = Form("%s_toy%d_r%.3f.png", out_prefix, entry + 1, r);
-    std::cout << "Top toy_" << (entry + 1) << " (entry " << entry << ") r=" << r
-              << " output=" << out << std::endl;
-    plot_fit_process_entry(workspace_path, toy_file_path, fitdiag_path, entry, card_path, out.Data(), r, std::numeric_limits<double>::quiet_NaN());
-  }
 }
 
 void plot_fit_process_topbias(const char *workspace_path,
