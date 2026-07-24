@@ -1,6 +1,6 @@
 import pytest
 from pathlib import Path
-from utils.workspace_builder import build_macro, parse_fixedmc_yields
+from utils.workspace_builder import ORTHOGONAL_DIJET_PIVOT_GEV, build_macro, parse_fixedmc_yields
 
 def test_parse_fixedmc_yields_valid(tmp_path):
     """Test with a standard valid file including comments and empty lines."""
@@ -134,3 +134,26 @@ def test_rawmapped_fixed_endpoint_applies_at_1000():
     assert "vv_0.setConstant(true);" in macro
     assert "atlas_0.setConstant(true);" in macro
     assert "exp(-(vv_1*log((mllg/13000.)/0.0769230769231)" in macro
+
+
+def test_rawmapped_fixed_endpoint_orthodijet_repivots_only_dijet():
+    macro = build_macro(
+        "18",
+        "Estar",
+        2000,
+        (98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="dijet",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    )
+
+    dijet_pivot = ORTHOGONAL_DIJET_PIVOT_GEV / 13000.0
+    mass_pivot = 2000.0 / 13000.0
+    assert f"dijet_1*log((mllg/13000.)/{dijet_pivot:.12g})" in macro
+    assert f"vv_1*log((mllg/13000.)/{mass_pivot:.12g})" in macro
+    assert "vv_0.setConstant(true);" in macro
+    assert "atlas_0.setConstant(true);" in macro

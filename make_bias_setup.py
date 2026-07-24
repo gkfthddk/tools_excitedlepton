@@ -341,13 +341,14 @@ def build_mass_test_script(
     fixedmc_debug_no_envelope: bool,
     num_toys: int,
     fixedmc_use_old_230614_settings: bool,
+    m2000_dijet_strategy: int = 0,
+    toy_seed: int = 123456,
 ) -> str:
     label_map = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atlas"}
     compare_macro = '${SCRIPT_DIR}/../compare_fitdiag_shapes.C'
     fitdiag_opts = (
         "--cminPreFit 1 "
         "--robustFit 0 "
-        "--cminDefaultMinimizerStrategy=0 "
         "--cminFallbackAlgo Minuit2,Simplex,0:0.1 "
         "--X-rtd MINIMIZER_freezeDisassociatedParams"
     )
@@ -375,6 +376,13 @@ def build_mass_test_script(
         'cd "${SCRIPT_DIR}"',
         'MASS="${1:-4000}"',
         'EXPECT_SIGNAL="${2:-0}"',
+        'fit_strategy() {',
+        '  if [[ "${MASS}" == "2000" && "$1" == "Dijet" ]]; then',
+        f'    printf "{m2000_dijet_strategy}"',
+        '  else',
+        '    printf "0"',
+        '  fi',
+        '}',
         "",
         f'ROOT_MACRO="scripts/makeRooMultiPdfWorkspace_{year_short}{lep}${{MASS}}.C"',
         'CARD="datacards/bias-shapes-Mllg-${MASS}.txt"',
@@ -399,16 +407,16 @@ def build_mass_test_script(
         toy_name = f"{tag}_{truth_label}_${{EXPECT_SIGNAL}}s${{MASS}}"
         lines.extend([
             'echo "[2/3] Generating toys"',
-            f'combine ../${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -n {toy_name}',
+            f'combine ../${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n {toy_name}',
             'cd ../fitdiag',
-            'TOYS_FILE="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.123456.root"',
+            'TOYS_FILE="../toys/higgsCombine' + toy_name + f'.GenerateOnly.mH120.{toy_seed}.root"',
             'if [[ ! -f "${TOYS_FILE}" ]]; then',
             '  ALT_TOYS="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.root"',
             '  TOYS_FILE="${ALT_TOYS}"',
             "fi",
             'echo "[3/3] Running FitDiagnostics"',
             f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi',
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} > fit_{fixedmc_truth_model}_debug.log 2>&1',
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index --cminDefaultMinimizerStrategy="$(fit_strategy {label_map[fixedmc_truth_model]})" {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label_map[fixedmc_truth_model]} > fit_{fixedmc_truth_model}_debug.log 2>&1',
         ])
         return "\n".join(lines) + "\n"
 
@@ -418,9 +426,9 @@ def build_mass_test_script(
         toy_name = f"{tag}_{truth_label}_${{EXPECT_SIGNAL}}s${{MASS}}"
         lines.extend([
             'echo "[2/3] Generating toys"',
-            f'combine ../${{CARD}} -M GenerateOnly --setParameters pdf_index={truth_index} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -n {toy_name}',
+            f'combine ../${{CARD}} -M GenerateOnly --setParameters pdf_index={truth_index} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n {toy_name}',
             'cd ../fitdiag',
-            'TOYS_FILE="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.123456.root"',
+            'TOYS_FILE="../toys/higgsCombine' + toy_name + f'.GenerateOnly.mH120.{toy_seed}.root"',
             'if [[ ! -f "${TOYS_FILE}" ]]; then',
             '  ALT_TOYS="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.root"',
             '  TOYS_FILE="${ALT_TOYS}"',
@@ -429,7 +437,7 @@ def build_mass_test_script(
         ])
         if not fixedmc_debug_no_envelope:
             lines.append(
-                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope > fit_envelope_debug.log 2>&1'
+                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" --freezeParameters pdf_index --cminDefaultMinimizerStrategy="$(fit_strategy Envelope)" {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope > fit_envelope_debug.log 2>&1'
             )
         compare_files = []
         compare_labels = []
@@ -439,7 +447,7 @@ def build_mass_test_script(
             out_name = f"{tag}{truth_label}" + '${EXPECT_SIGNAL}sM${MASS}' + label
             freeze_args = freeze_args_for_model(model, fixedmc_debug_models)
             lines.append(
-                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" {freeze_args} {fitdiag_opts} -n {out_name} 2>&1 | tee {log_name}'
+                f'RMAX=15; if [[ "${{MASS}}" != "250" ]]; then RMAX=3; fi; combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin 0 --rMax "${{RMAX}}" {freeze_args} --cminDefaultMinimizerStrategy="$(fit_strategy {label})" {fitdiag_opts} -n {out_name} 2>&1 | tee {log_name}'
             )
             compare_files.append(f'"fitdiag/fitDiagnostics{tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label}.root"')
             compare_labels.append(f'"{label}"')
@@ -482,9 +490,9 @@ def build_mass_test_script(
         rmin_expr = '"-5"'
     lines.extend([
         'echo "[2/3] Generating toys"',
-        f'combine ../${{CARD}} -M GenerateOnly --setParameters pdf_index={truth_index} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -n {toy_name}',
+        f'combine ../${{CARD}} -M GenerateOnly --setParameters pdf_index={truth_index} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n {toy_name}',
         'cd ../fitdiag',
-        'TOYS_FILE="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.123456.root"',
+        'TOYS_FILE="../toys/higgsCombine' + toy_name + f'.GenerateOnly.mH120.{toy_seed}.root"',
         'if [[ ! -f "${TOYS_FILE}" ]]; then',
         '  ALT_TOYS="../toys/higgsCombine' + toy_name + '.GenerateOnly.mH120.root"',
         '  TOYS_FILE="${ALT_TOYS}"',
@@ -494,7 +502,7 @@ def build_mass_test_script(
         'RMAX=3',
         'if [[ "${MASS}" -gt 250 ]]; then RMAX=5; fi',
         'if [[ "${MASS}" -gt 750 ]]; then RMAX=10; fi',
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" --freezeParameters pdf_index {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log',
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index=0 --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" --freezeParameters pdf_index --cminDefaultMinimizerStrategy="$(fit_strategy Envelope)" {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}Envelope 2>&1 | tee fit_envelope_debug.log',
     ])
     alt_models = [model for model in active_models if model != truth_label]
     for model in alt_models:
@@ -502,7 +510,7 @@ def build_mass_test_script(
         label = label_map[model]
         freeze_args = freeze_args_for_model(model, active_models)
         lines.append(
-            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" {freeze_args} {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} > fit_{model}_debug.log 2>&1'
+            f'combine ../${{CARD}} -M FitDiagnostics --setParameters r=0,pdf_index={idx} --toysFile "${{TOYS_FILE}}" -t {num_toys} --rMin "${{RMIN}}" --rMax "${{RMAX}}" {freeze_args} --cminDefaultMinimizerStrategy="$(fit_strategy {label})" {fitdiag_opts} -n {tag}{truth_label}${{EXPECT_SIGNAL}}sM${{MASS}}{label} > fit_{model}_debug.log 2>&1'
         )
     return "\n".join(lines) + "\n"
 
@@ -572,7 +580,7 @@ def generate_workspaces(
     return workspace_masses, macro_paths, runner_path
 
 
-def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool, include_extra_high_masses: bool):
+def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool, include_extra_high_masses: bool, m2000_dijet_strategy: int = 0, toy_seed: int = 123456):
     sig_values = md.parse_sigseleff(sigseleff)
     sig_values.update(md.MANUAL_RATE_PDF_OVERRIDES.get(f"{year}{channel}", {}))
     card_masses = []
@@ -631,6 +639,8 @@ def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year
         truth_only_model=(fixedmc_truth_model if (fixedmc_use_old_230614_settings and not fixedmc_debug_simple and not fixedmc_debug_multipdf) else None),
         truth_only_multipdf_models=(fixedmc_debug_models if (fixedmc_use_old_230614_settings and not fixedmc_debug_simple and not fixedmc_debug_multipdf) else None),
         zero_rmin_for_zero_inj=(fixedmc_use_old_230614_settings and not fixedmc_debug_simple and not fixedmc_debug_multipdf),
+        m2000_dijet_strategy=m2000_dijet_strategy,
+        toy_seed=toy_seed,
     )
     return card_masses
 
@@ -786,12 +796,20 @@ def main():
             "dimensionless_rawmapped_250",
             "dimensionless_rawmapped_250_500",
             "dimensionless_rawmapped_fixed_endpoint",
+            "dimensionless_rawmapped_fixed_endpoint_orthodijet",
             "centered_safe_loworder_250",
             "safe_250_regularized",
             "rawlegacy2_bounded",
         ],
         default="standard",
-        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV for A/B testing; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV for A/B testing; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at 18 GeV to reduce parameter correlation; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+    )
+    parser.add_argument(
+        "--fixedmc-m2000-dijet-strategy",
+        type=int,
+        choices=[0, 1],
+        default=0,
+        help="Minuit strategy for the M2000 fixed Dijet fit; 0 is the validated production default and 1 remains available for A/B diagnostics",
     )
     parser.add_argument(
         "--fixedmc-skip-workspace-prefit",
@@ -820,6 +838,7 @@ def main():
         help="Only generate the explicit min/max mass range",
     )
     parser.add_argument("--num-toys", type=int, default=100, help="Number of toys for GenerateOnly and FitDiagnostics")
+    parser.add_argument("--toy-seed", type=int, default=123456, help="Fixed random seed for GenerateOnly toy production")
     parser.add_argument("--comment-systematics", action="store_true")
     parser.add_argument("--no-l1prefiring", action="store_true")
     parser.add_argument(
@@ -836,13 +855,15 @@ def main():
     parser.set_defaults(include_extra_high_masses=True)
     parser.set_defaults(fixedmc_workspace_prefit=True)
     args = parser.parse_args()
+    if args.toy_seed <= 0:
+        parser.error("--toy-seed must be a positive integer")
     if args.fixedmc_baseline and args.workspace_mode != "fixedmc":
         parser.error("--fixedmc-baseline is only valid with --workspace-mode fixedmc")
     if args.fixedmc_baseline and args.fixedmc_debug_simple:
         parser.error("--fixedmc-baseline and --fixedmc-debug-simple are mutually exclusive")
     if args.fixedmc_debug_simple and args.fixedmc_debug_multipdf:
         parser.error("--fixedmc-debug-simple and --fixedmc-debug-multipdf are mutually exclusive")
-    if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "centered_safe_loworder_250", "safe_250_regularized"} and (
+    if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "dimensionless_rawmapped_fixed_endpoint_orthodijet", "centered_safe_loworder_250", "safe_250_regularized"} and (
         not args.safe_background_functions or not args.dimensionless_dijet
     ):
         parser.error(f"--background-basis {args.background_basis} requires --safe-background-functions and --dimensionless-dijet")
@@ -991,6 +1012,8 @@ def main():
         args.fixedmc_debug_no_envelope,
         args.fixedmc_use_old_230614_settings,
         args.include_extra_high_masses,
+        args.fixedmc_m2000_dijet_strategy,
+        args.toy_seed,
     )
 
     tag = f"{args.year[-2:]}{args.channel}"
@@ -1009,6 +1032,8 @@ def main():
             args.fixedmc_debug_no_envelope,
             args.num_toys,
             args.fixedmc_use_old_230614_settings,
+            args.fixedmc_m2000_dijet_strategy,
+            args.toy_seed,
         ),
     )
 
@@ -1032,6 +1057,7 @@ def main():
     print(f"Apply k-factor: {args.apply_kfactor}")
     print(f"Apply LO xsec: {args.apply_lo_xsec}")
     print(f"Number of toys: {args.num_toys}")
+    print(f"Toy seed: {args.toy_seed}")
     print(f"Workspace mode: {args.workspace_mode}")
     print(f"Safe background functions: {args.safe_background_functions}")
     print(f"Dimensionless Dijet: {args.dimensionless_dijet}")
@@ -1054,6 +1080,7 @@ def main():
         print(f"FixedMC debug systematics: {args.fixedmc_debug_systematics}")
         print(f"FixedMC debug bins: {args.fixedmc_debug_bins}")
         print(f"FixedMC workspace prefit: {args.fixedmc_workspace_prefit}")
+        print(f"FixedMC M2000 Dijet strategy: {args.fixedmc_m2000_dijet_strategy}")
 
 
 if __name__ == "__main__":

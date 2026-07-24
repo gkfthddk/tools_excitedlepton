@@ -7,6 +7,7 @@ from pathlib import Path
 
 
 EXTRA_HIGH_MASSES = [5500, 6000]
+ORTHOGONAL_DIJET_PIVOT_GEV = 18.0
 
 RAW_DIJET_0_SEED = 10.8
 RAW_DIJET_1_SEED = -1.128
@@ -59,6 +60,26 @@ def transformed_centered_log_pair(
         for y in (p1_min, p1_max)
     ]
     return a, b, min(a_corners), max(a_corners), p1_min, p1_max
+
+
+def transformed_log_pair_at_pivot(
+    p0: float,
+    p1: float,
+    p0_min: float,
+    p0_max: float,
+    p1_min: float,
+    p1_max: float,
+    pivot_mass: float,
+):
+    """Map p0 + p1*log(x) to a + b*log(x/xp), xp=pivot_mass/13000."""
+    log_xp = math.log(float(pivot_mass) / 13000.0)
+    a = p0 + p1 * log_xp
+    a_corners = [
+        x + y * log_xp
+        for x in (p0_min, p0_max)
+        for y in (p1_min, p1_max)
+    ]
+    return a, p1, min(a_corners), max(a_corners), p1_min, p1_max
 
 
 def transformed_centered_log_quad(
@@ -641,6 +662,7 @@ def build_macro(
         "dimensionless_rawmapped_250",
         "dimensionless_rawmapped_250_500",
         "dimensionless_rawmapped_fixed_endpoint",
+        "dimensionless_rawmapped_fixed_endpoint_orthodijet",
         "centered_safe_loworder_250",
     }
     regularized_safe_bases = {"safe_250_regularized"}
@@ -659,7 +681,11 @@ def build_macro(
     narrow_endpoint_250 = background_basis == "centered_safe_narrow_endpoint_250"
     rawmapped_250 = background_basis == "dimensionless_rawmapped_250"
     rawmapped_250_500 = background_basis == "dimensionless_rawmapped_250_500"
-    rawmapped_fixed_endpoint = background_basis == "dimensionless_rawmapped_fixed_endpoint"
+    rawmapped_fixed_endpoint = background_basis in {
+        "dimensionless_rawmapped_fixed_endpoint",
+        "dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    }
+    orthogonal_dijet = background_basis == "dimensionless_rawmapped_fixed_endpoint_orthodijet"
     rawmapped_for_mass = (rawmapped_250 and mass == 250) or (
         rawmapped_250_500 and mass in {250, 500}
     ) or rawmapped_fixed_endpoint
@@ -672,9 +698,14 @@ def build_macro(
         if centered_log_basis
         else f"log({dimensionless_x})"
     )
+    dijet_log_expr = (
+        f"log({dimensionless_x}/{ORTHOGONAL_DIJET_PIVOT_GEV / 13000.0:.12g})"
+        if orthogonal_dijet
+        else dimensionless_log_expr
+    )
     if dimensionless_dijet:
         dijet_formula = (
-            f"pow({dimensionless_x},dijet_0+dijet_1*{dimensionless_log_expr})"
+            f"pow({dimensionless_x},dijet_0+dijet_1*{dijet_log_expr})"
         )
         dijet3_formula = (
             f"pow({dimensionless_x},dijet3_0+dijet3_1*{dimensionless_log_expr}+dijet3_2*pow({dimensionless_log_expr},2))"
@@ -746,11 +777,17 @@ def build_macro(
         d3_2 = 0.0
 
     if dimensionless_dijet:
-        dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dimensionless_dijet_fit_seed(
+        dijet_fit_params = dimensionless_dijet_fit_seed(
             seeded_model_params("dijet", mass, background_seed_table),
             mass,
-            centered_log=centered_log_basis,
+            centered_log=centered_log_basis and not orthogonal_dijet,
         )
+        if orthogonal_dijet:
+            dijet_fit_params = transformed_log_pair_at_pivot(
+                *dijet_fit_params,
+                ORTHOGONAL_DIJET_PIVOT_GEV,
+            )
+        dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dijet_fit_params
         stable_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{dijet_fit_0_seed:.6f},{dijet_fit_0_min:.1f},{dijet_fit_0_max:.1f});
   RooRealVar dijet_1("dijet_1","dijet_1",{dijet_fit_1_seed:.6f},{dijet_fit_1_min:.1f},{dijet_fit_1_max:.1f});
 """
@@ -1182,17 +1219,18 @@ def main():
             "dimensionless_rawmapped_250",
             "dimensionless_rawmapped_250_500",
             "dimensionless_rawmapped_fixed_endpoint",
+            "dimensionless_rawmapped_fixed_endpoint_orthodijet",
             "centered_safe_loworder_250",
             "safe_250_regularized",
             "rawlegacy2_bounded",
         ],
         default="standard",
-        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at 18 GeV to reduce parameter correlation; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
     )
     parser.set_defaults(fixedmc_workspace_prefit=True)
     parser.set_defaults(safe_background_functions=True, dimensionless_dijet=False)
     args = parser.parse_args()
-    if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "centered_safe_loworder_250", "safe_250_regularized"} and (
+    if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "dimensionless_rawmapped_fixed_endpoint_orthodijet", "centered_safe_loworder_250", "safe_250_regularized"} and (
         not args.safe_background_functions or not args.dimensionless_dijet
     ):
         parser.error(f"--background-basis {args.background_basis} requires --safe-background-functions and --dimensionless-dijet")

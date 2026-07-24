@@ -131,17 +131,19 @@ def write_helper_scripts(
     truth_only_model=None,
     truth_only_multipdf_models=None,
     zero_rmin_for_zero_inj: bool = False,
+    m2000_dijet_strategy: int = 0,
+    toy_seed: int = 123456,
 ):
     condor_logs_dir = out_dir / "condor_logs"
     condor_logs_dir.mkdir(parents=True, exist_ok=True)
 
     write_executable(
         out_dir / "run_toys.sh",
-        build_exegen_script(tag, masses, cards_subdir, num_toys, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models),
+        build_exegen_script(tag, masses, cards_subdir, num_toys, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models, toy_seed),
     )
     write_executable(
         out_dir / "run_toys_job.sh",
-        build_condor_job_script(cards_subdir, num_toys, simple_background_model, truth_only_model, truth_only_multipdf_models),
+        build_condor_job_script(cards_subdir, num_toys, simple_background_model, truth_only_model, truth_only_multipdf_models, toy_seed),
     )
     (out_dir / "toy_jobs.txt").write_text(build_condor_jobs(tag, masses, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models))
     (out_dir / "toy.sub").write_text(build_condor_submit(out_dir.resolve()))
@@ -161,11 +163,20 @@ def write_helper_scripts(
             truth_only_model,
             truth_only_multipdf_models,
             zero_rmin_for_zero_inj,
+            toy_seed,
         ),
     )
     write_executable(
         out_dir / "run_fitdiag_job.sh",
-        build_fitdiag_condor_job_script(cards_subdir, num_toys, simple_background_model, debug_rmin_zero, zero_rmin_for_zero_inj),
+        build_fitdiag_condor_job_script(
+            cards_subdir,
+            num_toys=num_toys,
+            simple_background_model=simple_background_model,
+            debug_rmin_zero=debug_rmin_zero,
+            zero_rmin_for_zero_inj=zero_rmin_for_zero_inj,
+            m2000_dijet_strategy=m2000_dijet_strategy,
+            toy_seed=toy_seed,
+        ),
     )
     (out_dir / "fitdiag_jobs.txt").write_text(
         build_fitdiag_jobs(
@@ -304,7 +315,7 @@ rate            {rate}	   1
 """
 
 
-def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None):
+def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None, toy_seed: int = 123456):
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
@@ -348,7 +359,7 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
                         f'--toysFrequentist -t {num_toys} '
                         f'--expectSignal {exp} '
                         f'--saveToys '
-                        f'-n {name}'
+                        f'-s {toy_seed} -n {name}'
                     )
                 else:
                     cmd = (
@@ -357,9 +368,9 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
                         f'-t {num_toys} '
                         f'--expectSignal {exp} '
                         f'--saveToys '
-                        f'-n {name}'
+                        f'-s {toy_seed} -n {name}'
                     )
-                out_primary = f'higgsCombine{name}.GenerateOnly.mH120.123456.root'
+                out_primary = f'higgsCombine{name}.GenerateOnly.mH120.{toy_seed}.root'
                 out_alt = f'higgsCombine{name}.GenerateOnly.mH120.root'
                 lines.append(f'  if [[ -s "{out_primary}" || -s "{out_alt}" ]]; then')
                 lines.append(f'    echo "Skipping existing toys: {name}"')
@@ -373,7 +384,7 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
     return "\n".join(lines)
 
 
-def build_condor_job_script(cards_subdir, num_toys: int, simple_background_model=None, truth_only_model=None, truth_only_multipdf_models=None):
+def build_condor_job_script(cards_subdir, num_toys: int, simple_background_model=None, truth_only_model=None, truth_only_multipdf_models=None, toy_seed: int = 123456):
     if simple_background_model is not None:
         return f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -407,15 +418,15 @@ if [[ ! -f "${{CARD}}" ]]; then
   exit 1
 fi
 
-OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.123456.root"
+OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.{toy_seed}.root"
 OUT_ALT="higgsCombine${{NAME}}.GenerateOnly.mH120.root"
 if [[ -s "${{OUT_PRIMARY}}" || -s "${{OUT_ALT}}" ]]; then
   echo "Skipping existing toys: ${{NAME}}"
   exit 0
 fi
 
-echo "Running: combine ${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -n ${{NAME}}"
-combine "${{CARD}}" -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -n "${{NAME}}"
+echo "Running: combine ${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s {toy_seed} -n ${{NAME}}"
+combine "${{CARD}}" -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n "${{NAME}}"
 """
     return f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -449,15 +460,15 @@ if [[ ! -f "${{CARD}}" ]]; then
   exit 1
 fi
 
-OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.123456.root"
+OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.{toy_seed}.root"
 OUT_ALT="higgsCombine${{NAME}}.GenerateOnly.mH120.root"
 if [[ -s "${{OUT_PRIMARY}}" || -s "${{OUT_ALT}}" ]]; then
   echo "Skipping existing toys: ${{NAME}}"
   exit 0
 fi
 
-echo "Running: combine ${{CARD}} -M GenerateOnly --setParameters pdf_index=${{PDF_INDEX}} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -n ${{NAME}}"
-combine "${{CARD}}" -M GenerateOnly --setParameters "pdf_index=${{PDF_INDEX}}" --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -n "${{NAME}}"
+echo "Running: combine ${{CARD}} -M GenerateOnly --setParameters pdf_index=${{PDF_INDEX}} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s {toy_seed} -n ${{NAME}}"
+combine "${{CARD}}" -M GenerateOnly --setParameters "pdf_index=${{PDF_INDEX}}" --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n "${{NAME}}"
 """
 
 
@@ -514,6 +525,7 @@ def build_fitdiag_script(
     truth_only_model=None,
     truth_only_multipdf_models=None,
     zero_rmin_for_zero_inj: bool = False,
+    toy_seed: int = 123456,
 ):
     lines = [
         "#!/usr/bin/env bash",
@@ -553,7 +565,7 @@ def build_fitdiag_script(
         lines.append("else")
         for model, fit_indices in model_map:
             for exp in expecteds:
-                toys_file = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.123456.root"
+                toys_file = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.{toy_seed}.root"
                 alt_toys = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.root"
                 lines.append(f'  if [[ -f "{toys_file}" ]]; then')
                 lines.append(f'    TOYS_FILE="{toys_file}"')
@@ -631,7 +643,9 @@ def build_fitdiag_script(
     return "\n".join(lines)
 
 
-def build_fitdiag_condor_job_script(cards_subdir, num_toys: int, simple_background_model=None, debug_rmin_zero: bool = False, zero_rmin_for_zero_inj: bool = False):
+def build_fitdiag_condor_job_script(cards_subdir, num_toys: int, simple_background_model=None, debug_rmin_zero: bool = False, zero_rmin_for_zero_inj: bool = False, m2000_dijet_strategy: int = 0, toy_seed: int = 123456):
+    if m2000_dijet_strategy not in {0, 1}:
+        raise ValueError("m2000_dijet_strategy must be 0 or 1")
     if simple_background_model is not None:
         return f"""#!/usr/bin/env bash
 set -euo pipefail
@@ -664,7 +678,7 @@ eval "$(scramv1 runtime -sh)"
 mkdir -p "${{FITDIAG_DIR}}"
 cd "${{FITDIAG_DIR}}"
 
-TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.123456.root"
+TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.{toy_seed}.root"
 ALT_TOYS="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.root"
 if [[ -f "${{TOYS_FILE}}" ]]; then
   :
@@ -767,7 +781,7 @@ eval "$(scramv1 runtime -sh)"
 mkdir -p "${{FITDIAG_DIR}}"
 cd "${{FITDIAG_DIR}}"
 
-TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.123456.root"
+TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.{toy_seed}.root"
 ALT_TOYS="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.root"
 if [[ -f "${{TOYS_FILE}}" ]]; then
   :
@@ -898,7 +912,12 @@ if [[ "${{MASS}}" == "250" && "${{LABEL}}" != "Envelope" ]]; then
     mv -f "${{FITDIAG_LOG}}.retry" "${{FITDIAG_LOG}}"
   fi
 else
-  run_fitdiag_once 0 "${{FITDIAG_LOG}}" "--cminDefaultMinimizerStrategy=0"
+  FIT_STRATEGY_ARGS="--cminDefaultMinimizerStrategy=0"
+  if [[ "${{MASS}}" == "2000" && "${{LABEL}}" == "Dijet" ]]; then
+    echo "Using strategy {m2000_dijet_strategy} for the M2000 Dijet fixed fit"
+    FIT_STRATEGY_ARGS="--cminDefaultMinimizerStrategy={m2000_dijet_strategy}"
+  fi
+  run_fitdiag_once 0 "${{FITDIAG_LOG}}" "${{FIT_STRATEGY_ARGS}}"
 fi
 if [[ ! -s "${{FITDIAG_OUT}}" ]]; then
   echo "Missing FitDiagnostics output: ${{FITDIAG_OUT}}" >&2
