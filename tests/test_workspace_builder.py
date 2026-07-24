@@ -157,3 +157,23 @@ def test_rawmapped_fixed_endpoint_orthodijet_repivots_only_dijet():
     assert f"vv_1*log((mllg/13000.)/{mass_pivot:.12g})" in macro
     assert "vv_0.setConstant(true);" in macro
     assert "atlas_0.setConstant(true);" in macro
+
+
+def test_validated_fixedmc_generation_semantics_apply_to_muon_channel():
+    macro = build_macro(
+        "17",
+        "Mustar",
+        250,
+        (98.0, 630.0, 50.0, -0.08, 150.0),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="vv",
+        fixedmc_events=123,
+        fixedmc_use_old_230614_settings=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    )
+
+    assert "RooDataSet *data = vv2.generate(mllg,659);" in macro
+    assert 'RooRealVar norm("roomultipdf_norm","Number of background events",500,0,1000);' in macro

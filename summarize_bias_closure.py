@@ -277,9 +277,16 @@ def write_report(output_dir: Path, specs: Sequence[InputSpec], rows: Sequence[di
     clean = max_pull_row(rows, "median_pull_clean")
     worst_status = max((row for row in rows if row["fit_type"] == "fixed"), key=lambda row: row["bad_status_fraction"])
     accepted = abs(inclusive["median_pull_inclusive"]) < 0.5 and abs(clean["median_pull_clean"]) < 0.5
+    categories = {
+        spec.tag[:-len(spec.truth)] if spec.tag.endswith(spec.truth) else spec.tag
+        for spec in specs
+    }
+    category = ",".join(sorted(categories))
+    toy_counts = {row["nentries"] for row in rows}
+    toy_label = str(next(iter(toy_counts))) if len(toy_counts) == 1 else "mixed"
 
     lines = [
-        "# 2018e orthogonal-Dijet 300-toy closure",
+        f"# {category} orthogonal-Dijet {toy_label}-toy closure",
         "",
         "## Inputs",
         "",

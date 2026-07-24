@@ -568,11 +568,10 @@ def build_macro(
     fixedmc_workspace_prefit: bool = True,
 ) -> str:
     n, mean, sigma, alpha, sg = params
-    old_230614_style = (
-        fixedmc_use_old_230614_settings
-        and year == "18"
-        and channel == "Estar"
-    )
+    # The validated orthogonal-Dijet production preset intentionally reuses
+    # these fixedMC generation semantics in all year/channel categories.  The
+    # legacy user-facing option remains restricted to 2018e in make_bias_setup.
+    old_230614_style = fixedmc_use_old_230614_settings
     use_weighted_data = workspace_mode == "data" and "_10.root" in data_path and not old_230614_style
 
     if workspace_mode == "fixedmc":

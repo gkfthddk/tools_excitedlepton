@@ -620,7 +620,7 @@ def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year
                 if (fixedmc_debug_multipdf or (fixedmc_use_old_230614_settings and workspace_mode == "fixedmc"))
                 else None
             ),
-            old_230614_style=(fixedmc_use_old_230614_settings and year == "2018" and channel == "e"),
+            old_230614_style=fixedmc_use_old_230614_settings,
         )
         (datacards_dir / f"bias-shapes-Mllg-{mass}.txt").write_text(card)
 
@@ -712,6 +712,15 @@ def main():
         "--fixedmc-use-old-230614-settings",
         action="store_true",
         help="Recommended old-study compatibility mode for 2018e: use sigseleff rates, lumi-only syst block, truth-specific helper scripts, and 0s rMin=0 with 1s/2s rMin=-5",
+    )
+    parser.add_argument(
+        "--fixedmc-use-validated-ortho-settings",
+        action="store_true",
+        help=(
+            "Channel-generic form of the fixedMC production settings validated by the "
+            "2018e orthogonal-Dijet study: 659 events, nominal sigseleff rates, "
+            "lumi-only systematics, truth-specific jobs, and the validated r ranges"
+        ),
     )
     parser.add_argument(
         "--safe-background-functions",
@@ -894,9 +903,22 @@ def main():
     fixedmc_debug_models = [model for model in canonical_models if model in fixedmc_debug_models]
     if args.fixedmc_debug_multipdf and args.fixedmc_truth_model not in fixedmc_debug_models:
         parser.error("--fixedmc-truth-model must be included in --fixedmc-debug-models")
+    if args.fixedmc_use_old_230614_settings and args.fixedmc_use_validated_ortho_settings:
+        parser.error(
+            "--fixedmc-use-old-230614-settings and "
+            "--fixedmc-use-validated-ortho-settings are mutually exclusive"
+        )
     if args.fixedmc_use_old_230614_settings:
         if args.year != "2018" or args.channel != "e":
             parser.error("--fixedmc-use-old-230614-settings currently supports only --year 2018 --channel e")
+    if args.fixedmc_use_validated_ortho_settings:
+        if args.workspace_mode != "fixedmc":
+            parser.error("--fixedmc-use-validated-ortho-settings requires --workspace-mode fixedmc")
+        # Reuse the already validated low-level production semantics.  The
+        # legacy-named CLI remains restricted to 2018e; this explicit option
+        # is the channel-generic extension used for 2017e/2017m/2018m tests.
+        args.fixedmc_use_old_230614_settings = True
+    if args.fixedmc_use_old_230614_settings:
         # Old 230614 datacards took the nominal signal rate directly from sigseleff.
         args.fixedmc_signal_rate_mode = "scale_nominal"
         args.fixedmc_signal_scale = 1.0
