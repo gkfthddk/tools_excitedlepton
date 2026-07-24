@@ -11,6 +11,8 @@ Options:
   --output-dir DIR      Output directory for combine_<ch>_<mass>.txt
   --combine-cards CMD   combineCards.py command (default: combineCards.py)
   --no-correlated       Do not append correlated 2017/2018 systematics
+  --decorrelated-background
+                        Use year/channel-suffixed background parameters
   --rewrite-workspaces  Rewrite workspace17/18 paths to ../../2017*/../../2018* layout
   -h, --help            Show this help
 EOF
@@ -21,6 +23,7 @@ INPUT_DIR="."
 OUTPUT_DIR="."
 COMBINE_CARDS="combineCards.py"
 ADD_CORRELATED=1
+DECORRELATED_BACKGROUND=0
 REWRITE_WORKSPACES=0
 
 while [[ $# -gt 0 ]]; do
@@ -43,6 +46,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --no-correlated)
       ADD_CORRELATED=0
+      shift 1
+      ;;
+    --decorrelated-background)
+      DECORRELATED_BACKGROUND=1
       shift 1
       ;;
     --rewrite-workspaces)
@@ -98,6 +105,25 @@ for mass in "${sorted[@]}"; do
     card="${OUTPUT_DIR}/combine_${CHANNEL}_${mass}.txt"
     cat >> "${card}" <<EOF
 lumi_cor1718            lnN     1.006       -           1.002        -
+EOF
+
+    if (( DECORRELATED_BACKGROUND == 1 )); then
+      for year in 2017 2018; do
+        suffix="${year}_${CHANNEL}"
+        cat >> "${card}" <<EOF
+dijet_0_${suffix} flatParam
+dijet_1_${suffix} flatParam
+vv_0_${suffix}    flatParam
+vv_1_${suffix}    flatParam
+vv_2_${suffix}    flatParam
+atlas_0_${suffix} flatParam
+atlas_1_${suffix} flatParam
+atlas_2_${suffix} flatParam
+pdf_index_${suffix}   discrete
+EOF
+      done
+    else
+      cat >> "${card}" <<EOF
 dijet_0 flatParam
 dijet_1 flatParam
 vv_0    flatParam
@@ -108,6 +134,7 @@ atlas_1 flatParam
 atlas_2 flatParam
 pdf_index   discrete
 EOF
+    fi
 
     if [[ "${CHANNEL}" == e* ]]; then
       lep_tag="e"
