@@ -120,9 +120,12 @@ for d in 2017e 2018e 2017m 2018m; do
 done
 ```
 
-Workspace regeneration is currently in progress and final validation is
-pending. Do not build final datacards until the workspace counts and nuisance
-contents have been validated.
+The v4 shape-workspace validation is complete: all four year-channel
+combinations contain 22 ROOT files with the required nuisance content. The v5
+background-decorrelated workspaces, per-year cards, combined cards, and blind
+expected-limit outputs are also complete. Re-run the count and nuisance checks
+after any future signal-fit or systematic-table change before rebuilding
+datacards.
 
 2. Build per-year datacards:
 
@@ -211,6 +214,24 @@ python extract_expected_limits.py \
   --parallel 8
 ```
 
+By default, the impact runner profiles the free background-shape parameters
+and background normalizations but excludes them from the one-parameter impact
+scans. These `flatParam` parameters do not have a Gaussian one-sigma interval,
+so scanning them as standard nuisances can fail with `Closed range without
+finding crossing`. Pass `--include-background-flatparams` only for a dedicated
+diagnostic, not for the standard systematic-impact plot.
+
+The default impact dataset is a signal-plus-background Asimov sample with
+`--expectSignal 1`. This remains blind and gives meaningful impacts for signal
+efficiency and shape systematics. A background-only Asimov sample can be
+requested with `--expect-signal 0`, but at `r = 0` multiplicative signal
+systematics have nearly zero impact and that plot must not be used as the
+standard systematic ranking. The default POI range is `r = 0--5`; opening it
+to large negative signal strengths can make the low-mass unbinned likelihood
+numerically invalid. The runner validates the initial MultiDimFit result before
+starting the nuisance fits so a failed zero-entry ROOT file or an interval that
+only returns the configured `r` boundaries cannot propagate to the JSON stage.
+
 Impact plots use an Asimov background-only fit by default
 (`--toys -1 --expect-signal 0`). Run only representative mass points unless a
 full scan is explicitly needed.
@@ -290,10 +311,11 @@ The cross-section constants live in:
 ../utils/datacard_builder.py
 ```
 
-The current draft AN Table 5 appears to contain a few suspicious entries in the
-3.0--3.75 TeV range. The repository table is therefore used as the current
-working input, but its provenance still needs to be checked against an
-authoritative source before final AN use.
+The analysis decision is to retain the existing published NLO k-factor because
+no updated k-factor calculation is introduced. The repository table implements
+that unchanged input. Record the original publication or analysis-note
+citation in the AN and paper; do not replace the k-factor based only on the lack
+of a new response from the original author.
 
 Without `--theory-table`, `draw_limits.py --include-theory` falls back to
 hardcoded legacy theory cross-section arrays stored inside `draw_limits.py`.
@@ -305,16 +327,17 @@ The arrays were copied from the legacy script:
 ```
 
 That legacy script labels the source as `DrawLimits_noObs` macros. The original
-macro/table, generator setup, PDF choice, LO/NLO status, and whether a k-factor
-was already applied are not currently tracked in this repository.
+macro/table, generator setup, PDF choice, and LO/NLO bookkeeping are not fully
+tracked in this repository, so preserve the published citation and the current
+constants together when updating documentation.
 
-Current interpretation:
+Current usage:
 
 - units are fb, matching the plot y-axis;
 - `--theory-set 230621` is the default because it was the imported legacy
   workflow default;
-- the curves should be treated as legacy reference curves until the original
-  `DrawLimits_noObs` source or production note is recovered.
+- the curves implement the retained published NLO input and are not a new
+  theory calculation by this analysis.
 
 ## Inputs
 
@@ -474,10 +497,33 @@ each of `2017e`, `2018e`, `2017m`, and `2018m`. The v5 card production has 44
 per-year cards per channel, and `combined_v5/` has 22 combined cards per
 channel.
 
-The v5 Combine output scan is still incomplete. Final tables and plots must
-wait until `outputs_v5/eeg` and `outputs_v5/mmg` each contain all 22 expected
-ROOT results and their logs pass the error checks in `run_combine_limits.sh`.
-Do not use a partial grid as a final result.
+The v5 robust Combine scan is complete. `outputs_v5/eeg` and
+`outputs_v5/mmg` each contain 22 expected-limit ROOT files and 22 Combine
+logs. All 44 ROOT files contain the five finite, ordered expected quantiles,
+and the production logs contain no recorded fit-failure warning. The extracted
+tables and AN-ready plots are kept separately from the older production:
+
+```text
+AN260710_limit_20260710/tables_v5/{eeg,mmg}/
+AN260710_limit_20260710/plots_v5/
+```
+
+Use these v5 outputs for the final background-decorrelated result. The older
+`tables/` and `plots/` directories are retained only for comparison and audit.
+
+The 44 independent v5 mass/channel limits can be submitted to HTCondor with:
+
+```bash
+./submit_combine_limits_condor.sh --dry-run
+./submit_combine_limits_condor.sh --skip-existing
+```
+
+The first command prepares and inspects the 44-job manifest without submitting.
+The second queues one robust AsymptoticLimits job per missing mass/channel. It
+uses `combined_v5/{eeg,mmg}` as input and writes the normal ROOT files and
+Combine logs under `outputs_v5/{eeg,mmg}`. Condor scheduler logs are kept in
+`outputs_v5/condor/logs`. Failed jobs are held rather than silently removed.
+Do not run the same mass locally and through Condor at the same time.
 
 ## Luminosity Correlations
 

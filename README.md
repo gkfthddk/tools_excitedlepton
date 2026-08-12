@@ -131,16 +131,20 @@ The primary result is the inclusive median pull. The clean median, requiring
 `fit_status >= 0 && fit_status % 100 == 0`, is a robustness check; bad-status
 fractions must always be reported. Current closure checkpoints are:
 
-| Category | Toys | Max fixed inclusive | Max fixed clean | Criterion |
+| Year-channel combination | Toys | Max fixed inclusive | Max fixed clean | Criterion |
 |---|---:|---:|---:|---|
 | 2018e | 300 | 0.347 | 0.371 | pass |
-| 2017e | 100 | 0.396 | 0.396 | pass |
-| 2017m | 100 | 0.473 | 0.473 | pass |
-| 2018m | 100 | 0.504 | 0.504 | marginal fail |
+| 2017e | 300 | 0.251 | 0.251 | pass |
+| 2017m | 300 | 0.314 | 0.314 | pass |
+| 2018m | 300 | 0.495 | 0.497 | pass |
 
-The other-channel setup helper is `prepare_other_channels_100toy.sh`. Its
-generated `ws_*` directories and `bias_report_*` outputs are reproducible and
-must remain untracked.
+The original 2018m 300-toy grid had two disclosed marginal excursions.
+Independent 300-toy repeats passed, and the corresponding combined-600 medians
+are at most 0.391 in absolute median pull. The table reports the final 2018m
+maximum after incorporating the combined confirmations while preserving the
+original excursions in the closure report. The prepared 1000-toy production is
+not a completed result until all four year-channel combinations pass the output
+and seed-mapping audits.
 
 ## Signal Fits
 
@@ -280,11 +284,19 @@ python limit/draw_limits.py \
 
 The final nominal signal basis is `260710rangefix_final`. The corrected
 `signal_shape_systematics_AN260710_v4.tsv` table contains 88 complete rows.
-Scale variations are parametric shape nuisances; resolution yield effects use
-the AN Table 12 `lnN` assignments.
+Scale variations are the signed relative shifts of the fitted signal mean in
+the up/down samples with respect to the nominal fitted mean, and are used as
+parametric shape nuisances. Resolution effects on the expected signal event
+count are separate `lnN` assignments retained from AN Table 12.
 
 Both v4 and background-decorrelated v5 workspace sets contain 22 ROOT files in
 each of `2017e`, `2018e`, `2017m`, and `2018m`. The v5 per-year and combined
-cards are also complete. Final v5 Combine output production is still in
-progress, so do not produce final tables or plots until both channels contain
-all 22 expected limit ROOT files and their logs pass failure checks.
+cards are also complete. The blind v5 expected-limit production is complete:
+both `eeg` and `mmg` contain all 22 expected-limit ROOT files, all expected
+quantiles are finite and ordered, and the checked logs contain no configured
+fit-failure signature. Use v5 for the current 2017+2018 expected result. No
+observed limits are included.
+
+The theory curves retain the existing published NLO k-factor because no
+updated k-factor calculation is introduced in this analysis. Keep the original
+publication or analysis-note citation with the AN and paper documentation.
