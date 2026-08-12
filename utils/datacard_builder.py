@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate bias-study datacards (bias-shapes-Mllg-<mass>.txt) for GenerateOnly/FitDiagnostics."""
 import argparse
+import hashlib
 from pathlib import Path
 
 
@@ -8,6 +9,7 @@ EXTRA_HIGH_MASSES = [5500, 6000]
 MODEL_LABELS = {"dijet": "Dijet", "dijet3": "Dijet3", "vv": "VV", "atlas": "Atlas"}
 DEFAULT_MODELS = ["dijet", "vv", "atlas"]
 SUPPORTED_MODELS = ["dijet", "dijet3", "vv", "atlas"]
+TOY_SEED_MODES = ("fixed", "per-job")
 FITDIAG_COMMON_ARGS = (
     "--cminPreFit 1 "
     "--robustFit 0 "
@@ -22,6 +24,29 @@ def fitdiag_rmax_for_mass(mass: int) -> int:
     if mass <= 750:
         return 5
     return 10
+
+
+def derive_toy_seed(
+    base_seed: int,
+    tag: str,
+    model: str,
+    mass: int,
+    expect_signal: int,
+    mode: str = "fixed",
+) -> int:
+    """Return a reproducible Combine seed for one toy-generation job."""
+    if base_seed <= 0:
+        raise ValueError("base_seed must be positive")
+    if mode not in TOY_SEED_MODES:
+        raise ValueError(f"toy seed mode must be one of {TOY_SEED_MODES}")
+    if mode == "fixed":
+        return base_seed
+
+    payload = f"{base_seed}:{tag}:{model}:{mass}:{expect_signal}".encode("ascii")
+    digest = hashlib.sha256(payload).digest()
+    return 1 + int.from_bytes(digest[:8], "big") % 900_000_000
+
+
 FITDIAG_ENVELOPE_ARGS = FITDIAG_COMMON_ARGS.replace(
     " --X-rtd MINIMIZER_freezeDisassociatedParams", ""
 )
@@ -133,19 +158,20 @@ def write_helper_scripts(
     zero_rmin_for_zero_inj: bool = False,
     m2000_dijet_strategy: int = 0,
     toy_seed: int = 123456,
+    toy_seed_mode: str = "fixed",
 ):
     condor_logs_dir = out_dir / "condor_logs"
     condor_logs_dir.mkdir(parents=True, exist_ok=True)
 
     write_executable(
         out_dir / "run_toys.sh",
-        build_exegen_script(tag, masses, cards_subdir, num_toys, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models, toy_seed),
+        build_exegen_script(tag, masses, cards_subdir, num_toys, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models, toy_seed, toy_seed_mode),
     )
     write_executable(
         out_dir / "run_toys_job.sh",
         build_condor_job_script(cards_subdir, num_toys, simple_background_model, truth_only_model, truth_only_multipdf_models, toy_seed),
     )
-    (out_dir / "toy_jobs.txt").write_text(build_condor_jobs(tag, masses, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models))
+    (out_dir / "toy_jobs.txt").write_text(build_condor_jobs(tag, masses, simple_background_model, debug_truth_model, debug_multipdf_models, truth_only_model, truth_only_multipdf_models, toy_seed, toy_seed_mode))
     (out_dir / "toy.sub").write_text(build_condor_submit(out_dir.resolve()))
 
     write_executable(
@@ -164,6 +190,7 @@ def write_helper_scripts(
             truth_only_multipdf_models,
             zero_rmin_for_zero_inj,
             toy_seed,
+            toy_seed_mode,
         ),
     )
     write_executable(
@@ -188,6 +215,8 @@ def write_helper_scripts(
             debug_no_envelope,
             truth_only_model,
             truth_only_multipdf_models,
+            toy_seed,
+            toy_seed_mode,
         )
     )
     (out_dir / "fitdiag.sub").write_text(build_fitdiag_condor_submit(out_dir.resolve()))
@@ -315,7 +344,7 @@ rate            {rate}	   1
 """
 
 
-def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None, toy_seed: int = 123456):
+def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None, toy_seed: int = 123456, toy_seed_mode: str = "fixed"):
     lines = [
         "#!/usr/bin/env bash",
         "set -euo pipefail",
@@ -350,6 +379,7 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
         lines.append("else")
         for model, idx in model_map:
             for exp in expecteds:
+                job_seed = derive_toy_seed(toy_seed, tag, model, mass, exp, toy_seed_mode)
                 name = f"{tag}_{model}_{exp}s{mass}"
                 if simple_background_model is None:
                     cmd = (
@@ -359,7 +389,7 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
                         f'--toysFrequentist -t {num_toys} '
                         f'--expectSignal {exp} '
                         f'--saveToys '
-                        f'-s {toy_seed} -n {name}'
+                        f'-s {job_seed} -n {name}'
                     )
                 else:
                     cmd = (
@@ -368,9 +398,9 @@ def build_exegen_script(tag, masses, cards_subdir, num_toys: int, simple_backgro
                         f'-t {num_toys} '
                         f'--expectSignal {exp} '
                         f'--saveToys '
-                        f'-s {toy_seed} -n {name}'
+                        f'-s {job_seed} -n {name}'
                     )
-                out_primary = f'higgsCombine{name}.GenerateOnly.mH120.{toy_seed}.root'
+                out_primary = f'higgsCombine{name}.GenerateOnly.mH120.{job_seed}.root'
                 out_alt = f'higgsCombine{name}.GenerateOnly.mH120.root'
                 lines.append(f'  if [[ -s "{out_primary}" || -s "{out_alt}" ]]; then')
                 lines.append(f'    echo "Skipping existing toys: {name}"')
@@ -389,8 +419,8 @@ def build_condor_job_script(cards_subdir, num_toys: int, simple_background_model
         return f"""#!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 5 ]]; then
-  echo "Usage: $0 <mass> <model> <pdf_index> <expect_signal> <tag>" >&2
+if [[ $# -ne 6 ]]; then
+  echo "Usage: $0 <mass> <model> <pdf_index> <expect_signal> <tag> <seed>" >&2
   exit 2
 fi
 
@@ -399,6 +429,7 @@ MODEL="$2"
 PDF_INDEX="$3"
 EXPECT_SIGNAL="$4"
 TAG="$5"
+SEED="$6"
 
 SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 CMSSW_SRC="$(cd "${{SCRIPT_DIR}}/../.." && pwd)"
@@ -418,21 +449,21 @@ if [[ ! -f "${{CARD}}" ]]; then
   exit 1
 fi
 
-OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.{toy_seed}.root"
+OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.${{SEED}}.root"
 OUT_ALT="higgsCombine${{NAME}}.GenerateOnly.mH120.root"
 if [[ -s "${{OUT_PRIMARY}}" || -s "${{OUT_ALT}}" ]]; then
   echo "Skipping existing toys: ${{NAME}}"
   exit 0
 fi
 
-echo "Running: combine ${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s {toy_seed} -n ${{NAME}}"
-combine "${{CARD}}" -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n "${{NAME}}"
+echo "Running: combine ${{CARD}} -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s ${{SEED}} -n ${{NAME}}"
+combine "${{CARD}}" -M GenerateOnly --toysNoSystematics -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s "${{SEED}}" -n "${{NAME}}"
 """
     return f"""#!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 5 ]]; then
-  echo "Usage: $0 <mass> <model> <pdf_index> <expect_signal> <tag>" >&2
+if [[ $# -ne 6 ]]; then
+  echo "Usage: $0 <mass> <model> <pdf_index> <expect_signal> <tag> <seed>" >&2
   exit 2
 fi
 
@@ -441,6 +472,7 @@ MODEL="$2"
 PDF_INDEX="$3"
 EXPECT_SIGNAL="$4"
 TAG="$5"
+SEED="$6"
 
 SCRIPT_DIR="$(cd "$(dirname "${{BASH_SOURCE[0]}}")" && pwd)"
 CMSSW_SRC="$(cd "${{SCRIPT_DIR}}/../.." && pwd)"
@@ -460,19 +492,19 @@ if [[ ! -f "${{CARD}}" ]]; then
   exit 1
 fi
 
-OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.{toy_seed}.root"
+OUT_PRIMARY="higgsCombine${{NAME}}.GenerateOnly.mH120.${{SEED}}.root"
 OUT_ALT="higgsCombine${{NAME}}.GenerateOnly.mH120.root"
 if [[ -s "${{OUT_PRIMARY}}" || -s "${{OUT_ALT}}" ]]; then
   echo "Skipping existing toys: ${{NAME}}"
   exit 0
 fi
 
-echo "Running: combine ${{CARD}} -M GenerateOnly --setParameters pdf_index=${{PDF_INDEX}} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s {toy_seed} -n ${{NAME}}"
-combine "${{CARD}}" -M GenerateOnly --setParameters "pdf_index=${{PDF_INDEX}}" --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s {toy_seed} -n "${{NAME}}"
+echo "Running: combine ${{CARD}} -M GenerateOnly --setParameters pdf_index=${{PDF_INDEX}} --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal ${{EXPECT_SIGNAL}} --saveToys -s ${{SEED}} -n ${{NAME}}"
+combine "${{CARD}}" -M GenerateOnly --setParameters "pdf_index=${{PDF_INDEX}}" --freezeParameters pdf_index --toysFrequentist -t {num_toys} --expectSignal "${{EXPECT_SIGNAL}}" --saveToys -s "${{SEED}}" -n "${{NAME}}"
 """
 
 
-def build_condor_jobs(tag, masses, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None):
+def build_condor_jobs(tag, masses, simple_background_model=None, debug_truth_model=None, debug_multipdf_models=None, truth_only_model=None, truth_only_multipdf_models=None, toy_seed: int = 123456, toy_seed_mode: str = "fixed"):
     if simple_background_model is not None:
         model_map = [(simple_background_model, 0)]
     elif debug_truth_model is not None:
@@ -491,7 +523,8 @@ def build_condor_jobs(tag, masses, simple_background_model=None, debug_truth_mod
     for mass in masses:
         for model, idx in model_map:
             for exp in expecteds:
-                lines.append(f"{mass} {model} {idx} {exp} {tag}")
+                job_seed = derive_toy_seed(toy_seed, tag, model, mass, exp, toy_seed_mode)
+                lines.append(f"{mass} {model} {idx} {exp} {tag} {job_seed}")
     return "\n".join(lines) + "\n"
 
 
@@ -500,7 +533,7 @@ def build_condor_submit(out_dir: Path):
     return f"""universe = vanilla
 executable = {out_dir}/run_toys_job.sh
 batch_name = toy_{setup_name}_m$(MASS)_$(MODEL)_s$(EXPECT_SIGNAL)
-arguments = $(MASS) $(MODEL) $(PDF_INDEX) $(EXPECT_SIGNAL) $(TAG)
+arguments = $(MASS) $(MODEL) $(PDF_INDEX) $(EXPECT_SIGNAL) $(TAG) $(SEED)
 output = {out_dir}/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).out
 error = {out_dir}/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).err
 log = {out_dir}/condor_logs/toys_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL).log
@@ -508,7 +541,7 @@ request_cpus = 1
 request_memory = 1000
 getenv = True
 should_transfer_files = NO
-queue MASS MODEL PDF_INDEX EXPECT_SIGNAL TAG from {out_dir}/toy_jobs.txt
+queue MASS MODEL PDF_INDEX EXPECT_SIGNAL TAG SEED from {out_dir}/toy_jobs.txt
 """
 
 
@@ -526,6 +559,7 @@ def build_fitdiag_script(
     truth_only_multipdf_models=None,
     zero_rmin_for_zero_inj: bool = False,
     toy_seed: int = 123456,
+    toy_seed_mode: str = "fixed",
 ):
     lines = [
         "#!/usr/bin/env bash",
@@ -565,7 +599,8 @@ def build_fitdiag_script(
         lines.append("else")
         for model, fit_indices in model_map:
             for exp in expecteds:
-                toys_file = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.{toy_seed}.root"
+                job_seed = derive_toy_seed(toy_seed, tag, model, mass, exp, toy_seed_mode)
+                toys_file = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.{job_seed}.root"
                 alt_toys = f"../toys/higgsCombine{tag}_{model}_{exp}s{mass}.GenerateOnly.mH120.root"
                 lines.append(f'  if [[ -f "{toys_file}" ]]; then')
                 lines.append(f'    TOYS_FILE="{toys_file}"')
@@ -650,8 +685,8 @@ def build_fitdiag_condor_job_script(cards_subdir, num_toys: int, simple_backgrou
         return f"""#!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 6 ]]; then
-  echo "Usage: $0 <mass> <model> <expect_signal> <tag> <set_param> <label>" >&2
+if [[ $# -ne 7 ]]; then
+  echo "Usage: $0 <mass> <model> <expect_signal> <tag> <set_param> <label> <seed>" >&2
   exit 2
 fi
 
@@ -661,6 +696,7 @@ EXPECT_SIGNAL="$3"
 TAG="$4"
 SET_PARAM="$5"
 LABEL="$6"
+SEED="$7"
 if [[ "${{SET_PARAM}}" == "-" ]]; then
   SET_PARAM=""
 fi
@@ -678,7 +714,7 @@ eval "$(scramv1 runtime -sh)"
 mkdir -p "${{FITDIAG_DIR}}"
 cd "${{FITDIAG_DIR}}"
 
-TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.{toy_seed}.root"
+TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.${{SEED}}.root"
 ALT_TOYS="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.root"
 if [[ -f "${{TOYS_FILE}}" ]]; then
   :
@@ -753,8 +789,8 @@ exit 0
     return f"""#!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 6 ]]; then
-  echo "Usage: $0 <mass> <model> <expect_signal> <tag> <set_param> <label>" >&2
+if [[ $# -ne 7 ]]; then
+  echo "Usage: $0 <mass> <model> <expect_signal> <tag> <set_param> <label> <seed>" >&2
   exit 2
 fi
 
@@ -764,6 +800,7 @@ EXPECT_SIGNAL="$3"
 TAG="$4"
 SET_PARAM="$5"
 LABEL="$6"
+SEED="$7"
 if [[ "${{SET_PARAM}}" == "-" ]]; then
   SET_PARAM=""
 fi
@@ -781,7 +818,7 @@ eval "$(scramv1 runtime -sh)"
 mkdir -p "${{FITDIAG_DIR}}"
 cd "${{FITDIAG_DIR}}"
 
-TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.{toy_seed}.root"
+TOYS_FILE="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.${{SEED}}.root"
 ALT_TOYS="../toys/higgsCombine${{TAG}}_${{MODEL}}_${{EXPECT_SIGNAL}}s${{MASS}}.GenerateOnly.mH120.root"
 if [[ -f "${{TOYS_FILE}}" ]]; then
   :
@@ -946,6 +983,8 @@ def build_fitdiag_jobs(
     debug_no_envelope: bool = False,
     truth_only_model=None,
     truth_only_multipdf_models=None,
+    toy_seed: int = 123456,
+    toy_seed_mode: str = "fixed",
 ):
     if simple_background_model is not None:
         label = MODEL_LABELS[simple_background_model]
@@ -953,7 +992,8 @@ def build_fitdiag_jobs(
         lines = []
         for mass in masses:
             for exp in expecteds:
-                lines.append(f"{mass} {simple_background_model} {exp} {tag} r=0 {label}")
+                job_seed = derive_toy_seed(toy_seed, tag, simple_background_model, mass, exp, toy_seed_mode)
+                lines.append(f"{mass} {simple_background_model} {exp} {tag} r=0 {label} {job_seed}")
         return "\n".join(lines) + "\n"
     if debug_truth_model is not None:
         if debug_multipdf_models is None:
@@ -989,8 +1029,9 @@ def build_fitdiag_jobs(
         for model in models:
             fit_specs = model_fit_map[model]
             for exp in expecteds:
+                job_seed = derive_toy_seed(toy_seed, tag, model, mass, exp, toy_seed_mode)
                 for label, set_param in fit_specs:
-                    lines.append(f"{mass} {model} {exp} {tag} {set_param} {label}")
+                    lines.append(f"{mass} {model} {exp} {tag} {set_param} {label} {job_seed}")
     return "\n".join(lines) + "\n"
 
 
@@ -999,7 +1040,7 @@ def build_fitdiag_condor_submit(out_dir: Path):
     return f"""universe = vanilla
 executable = {out_dir}/run_fitdiag_job.sh
 batch_name = fit_{setup_name}_m$(MASS)_$(MODEL)_s$(EXPECT_SIGNAL)_$(LABEL)
-arguments = $(MASS) $(MODEL) $(EXPECT_SIGNAL) $(TAG) $(SET_PARAM) $(LABEL)
+arguments = $(MASS) $(MODEL) $(EXPECT_SIGNAL) $(TAG) $(SET_PARAM) $(LABEL) $(SEED)
 output = /dev/null
 error = {out_dir}/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).err
 log = {out_dir}/condor_logs/fitdiag_$(MASS)_$(MODEL)_$(EXPECT_SIGNAL)_$(TAG)_$(LABEL).log
@@ -1007,7 +1048,7 @@ request_cpus = 1
 request_memory = 1000
 getenv = True
 should_transfer_files = NO
-queue MASS MODEL EXPECT_SIGNAL TAG SET_PARAM LABEL from {out_dir}/fitdiag_jobs.txt
+queue MASS MODEL EXPECT_SIGNAL TAG SET_PARAM LABEL SEED from {out_dir}/fitdiag_jobs.txt
 """
 
 

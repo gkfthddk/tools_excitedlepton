@@ -580,7 +580,7 @@ def generate_workspaces(
     return workspace_masses, macro_paths, runner_path
 
 
-def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool, include_extra_high_masses: bool, m2000_dijet_strategy: int = 0, toy_seed: int = 123456):
+def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year: str, channel: str, workspace_prefix: str, workspace_dir_prefix: str, bin_name: str, min_mass: int, max_mass: int, step: int, comment_systematics: bool, no_l1prefiring: bool, apply_kfactor: bool, apply_lo_xsec: bool, workspace_mode: str, fixedmc_signal_scale: float, fixedmc_signal_rate_mode: str, fixedmc_signal_fraction: float, fixedmc_signal_constant: float, fixedmc_signal_rate_overrides: dict, fixedmc_yields: dict, fixedmc_events: int, num_toys: int, fixedmc_truth_model: str, fixedmc_debug_simple: bool, fixedmc_debug_multipdf: bool, fixedmc_debug_models, fixedmc_debug_no_envelope: bool, fixedmc_use_old_230614_settings: bool, include_extra_high_masses: bool, m2000_dijet_strategy: int = 0, toy_seed: int = 123456, toy_seed_mode: str = "fixed"):
     sig_values = md.parse_sigseleff(sigseleff)
     sig_values.update(md.MANUAL_RATE_PDF_OVERRIDES.get(f"{year}{channel}", {}))
     card_masses = []
@@ -641,6 +641,7 @@ def generate_datacards(out_dir: Path, datacards_dir: Path, sigseleff: Path, year
         zero_rmin_for_zero_inj=(fixedmc_use_old_230614_settings and not fixedmc_debug_simple and not fixedmc_debug_multipdf),
         m2000_dijet_strategy=m2000_dijet_strategy,
         toy_seed=toy_seed,
+        toy_seed_mode=toy_seed_mode,
     )
     return card_masses
 
@@ -847,7 +848,13 @@ def main():
         help="Only generate the explicit min/max mass range",
     )
     parser.add_argument("--num-toys", type=int, default=100, help="Number of toys for GenerateOnly and FitDiagnostics")
-    parser.add_argument("--toy-seed", type=int, default=123456, help="Fixed random seed for GenerateOnly toy production")
+    parser.add_argument("--toy-seed", type=int, default=123456, help="Base random seed for GenerateOnly toy production")
+    parser.add_argument(
+        "--toy-seed-mode",
+        choices=md.TOY_SEED_MODES,
+        default="fixed",
+        help="Use the base seed for every job or derive a reproducible seed per tag/truth/mass/injection job",
+    )
     parser.add_argument("--comment-systematics", action="store_true")
     parser.add_argument("--no-l1prefiring", action="store_true")
     parser.add_argument(
@@ -1036,6 +1043,7 @@ def main():
         args.include_extra_high_masses,
         args.fixedmc_m2000_dijet_strategy,
         args.toy_seed,
+        args.toy_seed_mode,
     )
 
     tag = f"{args.year[-2:]}{args.channel}"
@@ -1080,6 +1088,7 @@ def main():
     print(f"Apply LO xsec: {args.apply_lo_xsec}")
     print(f"Number of toys: {args.num_toys}")
     print(f"Toy seed: {args.toy_seed}")
+    print(f"Toy seed mode: {args.toy_seed_mode}")
     print(f"Workspace mode: {args.workspace_mode}")
     print(f"Safe background functions: {args.safe_background_functions}")
     print(f"Dimensionless Dijet: {args.dimensionless_dijet}")
