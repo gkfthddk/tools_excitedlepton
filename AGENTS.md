@@ -27,6 +27,14 @@ git status --short --branch
 This worktree is often dirty. Do not revert unrelated user changes. Generated
 outputs should stay out of commits unless explicitly requested.
 
+## Temporary Files
+
+The user authorizes `/u/user/yulee/tmp` (`~/tmp`) for temporary scratch files.
+Use that directory when a task needs temporary storage outside the repository
+or when the system `/tmp` sandbox is unsuitable. Do not treat it as a location
+for tracked source files or final analysis outputs, and only remove temporary
+files that Codex created for the current task.
+
 ## Required Skill
 
 For bias-study work, load and follow the local skill:

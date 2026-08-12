@@ -35,6 +35,11 @@ bias_*/
 /ws_*/
 /cmp_*/
 /.workspace_archive_*/
+/bias_report_*
+
+# Local presentation exports are delivery artifacts, not analysis sources.
+/presentation_export_*/
+/presentation_export_*.tar.gz
 
 # Keep curated AN outputs and lightweight setup/configuration files trackable.
 !an_bias_study_final/**/*.png
