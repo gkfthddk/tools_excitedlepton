@@ -20,7 +20,8 @@ cd /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools
 
 Input list files live in `bkgMCfit/input_lists/`.
 
-- `list_17e3`, `list_17m3`, `list_18e3`, `list_18m3`: weighted background MC lists used by `fit_bkgmc_unbin_likelihood_forEXONH_fitquality_param.C`.
+- `list_17e3`, `list_17m3`, `list_18e3`, `list_18m3`: legacy DY-only weighted background MC lists used by `fit_bkgmc_unbin_likelihood_forEXONH_fitquality_param.C`.
+- `list_17e_allbkg`, `list_17m_allbkg`, `list_18e_allbkg`, `list_18m_allbkg`: full weighted background compositions used by the fixed-endpoint F-test.
 - `data10_17e`, `data10_17m`, `data10_18e`, `data10_18m`: reduced data lists used by `fit_bkgmc_unbin_likelihood_forEXONH_fitquality_forData.C`.
 - `list_2017edata`, `list_2017mdata`, `list_2018edata`, `list_2018mdata`: full data lists kept for reference.
 
@@ -61,13 +62,15 @@ bkgMCfit/run_bkg_fit.sh --preset data-full
 
 The final bias candidate fixes the VV and Atlas endpoint powers to 10 and uses
 the centered dimensionless raw-mapped denominator deformation. Revalidate that
-choice at the 250 GeV pivot with:
+choice at the 250 GeV pivot for each analysis category with:
 
 ```bash
-bkgMCfit/run_fixed_endpoint_ftest.sh
+for yearch in 2017e 2017m 2018e 2018m; do
+  bkgMCfit/run_fixed_endpoint_ftest.sh --mode mc --yearch "${yearch}"
+done
 ```
 
-This fits the weighted 2018e background-MC list (`list_18e_allbkg`, weight
+This fits the corresponding weighted background-MC list (`list_*_allbkg`, weight
 `Wsfl1`) over the same 250--9000 GeV observable range used by the bias
 workspaces. The list follows the established plotting composition:
 DY + ZG + ZG_Pt130 + TTG + WW + WZ + ZZ. The legacy `list_18e3` is DY-only and
