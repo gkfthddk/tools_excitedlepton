@@ -436,6 +436,11 @@ def main():
     parser.add_argument("--tick-size", type=float, default=15, help="Tick label font size.")
     parser.add_argument("--cms-size", type=float, default=20, help="CMS label font size.")
     parser.add_argument(
+        "--cms-extra-text",
+        default="Simulation Preliminary",
+        help="Extra CMS text, for example 'Work in progress'.",
+    )
+    parser.add_argument(
         "--prelim-size",
         type=float,
         default=14,
@@ -693,7 +698,7 @@ def main():
         ax.text(
             0.02,
             0.86,
-            "Simulation Preliminary",
+            args.cms_extra_text,
             transform=ax.transAxes,
             fontsize=args.prelim_size,
             style="italic",
