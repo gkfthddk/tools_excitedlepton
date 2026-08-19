@@ -1,0 +1,5 @@
+channel	nuisance_2016	nuisance_1718	relationship	output_name_2016	rationale
+# eeg	<2016-name>	<1718-name>	correlated		<documented common source>
+# eeg	<same-name>	<same-name>	uncorrelated	<new-2016-only-name>	<documented independent source>
+# eeg	<2016-only-name>		independent		<documented 2016-only source>
+# mmg	<2016-name>	<1718-name>	correlated		<documented common source>

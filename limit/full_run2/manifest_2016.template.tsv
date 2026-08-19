@@ -1,0 +1,3 @@
+channel	mass_GeV	card_path	sha256	analysis_id	luminosity_fb	verification_status
+# eeg	250	/path/to/authoritative/2016/eeg_250.txt	<64-character-sha256>	CMS-EXO-18-004	35.9	validated
+# mmg	250	/path/to/authoritative/2016/mmg_250.txt	<64-character-sha256>	CMS-EXO-18-004	35.9	validated
