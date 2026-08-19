@@ -12,7 +12,9 @@ Options:
   --combine-cards CMD   combineCards.py command (default: combineCards.py)
   --no-correlated       Do not append correlated 2017/2018 systematics
   --decorrelated-background
-                        Use year/channel-suffixed background parameters
+                        Alias for --background-correlation all
+  --background-correlation MODE
+                        shared, index, continuous, or all (default: shared)
   --rewrite-workspaces  Rewrite workspace17/18 paths to ../../2017*/../../2018* layout
   -h, --help            Show this help
 EOF
@@ -23,7 +25,7 @@ INPUT_DIR="."
 OUTPUT_DIR="."
 COMBINE_CARDS="combineCards.py"
 ADD_CORRELATED=1
-DECORRELATED_BACKGROUND=0
+BACKGROUND_CORRELATION="shared"
 REWRITE_WORKSPACES=0
 
 while [[ $# -gt 0 ]]; do
@@ -49,8 +51,12 @@ while [[ $# -gt 0 ]]; do
       shift 1
       ;;
     --decorrelated-background)
-      DECORRELATED_BACKGROUND=1
+      BACKGROUND_CORRELATION="all"
       shift 1
+      ;;
+    --background-correlation)
+      BACKGROUND_CORRELATION="$2"
+      shift 2
       ;;
     --rewrite-workspaces)
       REWRITE_WORKSPACES=1
@@ -67,6 +73,14 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+case "${BACKGROUND_CORRELATION}" in
+  shared|index|continuous|all) ;;
+  *)
+    echo "Unsupported background correlation mode: ${BACKGROUND_CORRELATION}" >&2
+    exit 2
+    ;;
+esac
 
 mkdir -p "${OUTPUT_DIR}"
 
@@ -107,7 +121,7 @@ for mass in "${sorted[@]}"; do
 lumi_cor1718            lnN     1.006       -           1.002        -
 EOF
 
-    if (( DECORRELATED_BACKGROUND == 1 )); then
+    if [[ "${BACKGROUND_CORRELATION}" == "all" ]]; then
       for year in 2017 2018; do
         suffix="${year}_${CHANNEL}"
         cat >> "${card}" <<EOF
@@ -122,6 +136,36 @@ atlas_2_${suffix} flatParam
 pdf_index_${suffix}   discrete
 EOF
       done
+    elif [[ "${BACKGROUND_CORRELATION}" == "index" ]]; then
+      cat >> "${card}" <<EOF
+dijet_0 flatParam
+dijet_1 flatParam
+vv_0    flatParam
+vv_1    flatParam
+vv_2    flatParam
+atlas_0 flatParam
+atlas_1 flatParam
+atlas_2 flatParam
+EOF
+      for year in 2017 2018; do
+        suffix="${year}_${CHANNEL}"
+        echo "pdf_index_${suffix} discrete" >> "${card}"
+      done
+    elif [[ "${BACKGROUND_CORRELATION}" == "continuous" ]]; then
+      for year in 2017 2018; do
+        suffix="${year}_${CHANNEL}"
+        cat >> "${card}" <<EOF
+dijet_0_${suffix} flatParam
+dijet_1_${suffix} flatParam
+vv_0_${suffix}    flatParam
+vv_1_${suffix}    flatParam
+vv_2_${suffix}    flatParam
+atlas_0_${suffix} flatParam
+atlas_1_${suffix} flatParam
+atlas_2_${suffix} flatParam
+EOF
+      done
+      echo "pdf_index discrete" >> "${card}"
     else
       cat >> "${card}" <<EOF
 dijet_0 flatParam
