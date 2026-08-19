@@ -566,6 +566,7 @@ def build_macro(
     background_basis: str = "standard",
     background_seed_table: dict | None = None,
     fixedmc_workspace_prefit: bool = True,
+    orthogonal_dijet_pivot_gev: float = ORTHOGONAL_DIJET_PIVOT_GEV,
 ) -> str:
     n, mean, sigma, alpha, sg = params
     # The validated orthogonal-Dijet production preset intentionally reuses
@@ -685,6 +686,11 @@ def build_macro(
         "dimensionless_rawmapped_fixed_endpoint_orthodijet",
     }
     orthogonal_dijet = background_basis == "dimensionless_rawmapped_fixed_endpoint_orthodijet"
+    if orthogonal_dijet and (
+        not math.isfinite(orthogonal_dijet_pivot_gev)
+        or orthogonal_dijet_pivot_gev <= 0
+    ):
+        raise ValueError("orthogonal_dijet_pivot_gev must be finite and positive")
     rawmapped_for_mass = (rawmapped_250 and mass == 250) or (
         rawmapped_250_500 and mass in {250, 500}
     ) or rawmapped_fixed_endpoint
@@ -698,7 +704,7 @@ def build_macro(
         else f"log({dimensionless_x})"
     )
     dijet_log_expr = (
-        f"log({dimensionless_x}/{ORTHOGONAL_DIJET_PIVOT_GEV / 13000.0:.12g})"
+        f"log({dimensionless_x}/{orthogonal_dijet_pivot_gev / 13000.0:.12g})"
         if orthogonal_dijet
         else dimensionless_log_expr
     )
@@ -784,7 +790,7 @@ def build_macro(
         if orthogonal_dijet:
             dijet_fit_params = transformed_log_pair_at_pivot(
                 *dijet_fit_params,
-                ORTHOGONAL_DIJET_PIVOT_GEV,
+                orthogonal_dijet_pivot_gev,
             )
         dijet_fit_0_seed, dijet_fit_1_seed, dijet_fit_0_min, dijet_fit_0_max, dijet_fit_1_min, dijet_fit_1_max = dijet_fit_params
         stable_dijet_param_block = f"""  RooRealVar dijet_0("dijet_0","dijet_0",{dijet_fit_0_seed:.6f},{dijet_fit_0_min:.1f},{dijet_fit_0_max:.1f});
@@ -1224,11 +1230,19 @@ def main():
             "rawlegacy2_bounded",
         ],
         default="standard",
-        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at 18 GeV to reduce parameter correlation; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at a configurable decorrelation scale (18 GeV by default); centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+    )
+    parser.add_argument(
+        "--orthogonal-dijet-pivot-gev",
+        type=float,
+        default=ORTHOGONAL_DIJET_PIVOT_GEV,
+        help="Dijet logarithm pivot in GeV for the orthodijet basis; default 18 preserves the validated nominal",
     )
     parser.set_defaults(fixedmc_workspace_prefit=True)
     parser.set_defaults(safe_background_functions=True, dimensionless_dijet=False)
     args = parser.parse_args()
+    if not math.isfinite(args.orthogonal_dijet_pivot_gev) or args.orthogonal_dijet_pivot_gev <= 0:
+        parser.error("--orthogonal-dijet-pivot-gev must be finite and positive")
     if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "dimensionless_rawmapped_fixed_endpoint_orthodijet", "centered_safe_loworder_250", "safe_250_regularized"} and (
         not args.safe_background_functions or not args.dimensionless_dijet
     ):
@@ -1266,6 +1280,7 @@ def main():
             dimensionless_dijet=args.dimensionless_dijet,
             background_basis=args.background_basis,
             fixedmc_workspace_prefit=args.fixedmc_workspace_prefit,
+            orthogonal_dijet_pivot_gev=args.orthogonal_dijet_pivot_gev,
         )
         out_path = out_dir / f"scripts/makeRooMultiPdfWorkspace_{args.year}{args.channel}{mass}.C"
         out_path.write_text(macro)

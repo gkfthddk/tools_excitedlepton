@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import re
 from pathlib import Path
 
@@ -541,6 +542,7 @@ def generate_workspaces(
     include_extra_high_masses: bool,
     background_seed_file: str | None,
     fixedmc_workspace_prefit: bool,
+    orthogonal_dijet_pivot_gev: float,
 ):
     masses, params = mw.parse_sigfit(sigfit)
     available_workspace = dict(zip(masses, params))
@@ -571,6 +573,7 @@ def generate_workspaces(
             background_basis=background_basis,
             background_seed_table=background_seed_table,
             fixedmc_workspace_prefit=fixedmc_workspace_prefit,
+            orthogonal_dijet_pivot_gev=orthogonal_dijet_pivot_gev,
         )
         out_path = scripts_dir / f"makeRooMultiPdfWorkspace_{year_short}{lep}{mass}.C"
         out_path.write_text(macro)
@@ -812,7 +815,13 @@ def main():
             "rawlegacy2_bounded",
         ],
         default="standard",
-        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV for A/B testing; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at 18 GeV to reduce parameter correlation; centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV for A/B testing; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at a configurable decorrelation scale (18 GeV by default); centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+    )
+    parser.add_argument(
+        "--orthogonal-dijet-pivot-gev",
+        type=float,
+        default=mw.ORTHOGONAL_DIJET_PIVOT_GEV,
+        help="Dijet logarithm pivot in GeV for the orthodijet basis; default 18 preserves the validated nominal",
     )
     parser.add_argument(
         "--fixedmc-m2000-dijet-strategy",
@@ -873,6 +882,8 @@ def main():
     args = parser.parse_args()
     if args.toy_seed <= 0:
         parser.error("--toy-seed must be a positive integer")
+    if not math.isfinite(args.orthogonal_dijet_pivot_gev) or args.orthogonal_dijet_pivot_gev <= 0:
+        parser.error("--orthogonal-dijet-pivot-gev must be finite and positive")
     if args.fixedmc_baseline and args.workspace_mode != "fixedmc":
         parser.error("--fixedmc-baseline is only valid with --workspace-mode fixedmc")
     if args.fixedmc_baseline and args.fixedmc_debug_simple:
@@ -1002,6 +1013,7 @@ def main():
         args.include_extra_high_masses,
         background_seed_file,
         args.fixedmc_workspace_prefit,
+        args.orthogonal_dijet_pivot_gev,
     )
     workspace_jobs_path, workspace_job_script, workspace_sub_path = write_workspace_condor_helpers(
         out_dir,
@@ -1093,6 +1105,7 @@ def main():
     print(f"Safe background functions: {args.safe_background_functions}")
     print(f"Dimensionless Dijet: {args.dimensionless_dijet}")
     print(f"Background basis: {args.background_basis}")
+    print(f"Orthogonal Dijet pivot [GeV]: {args.orthogonal_dijet_pivot_gev}")
     if args.workspace_mode == "fixedmc":
         print(f"FixedMC truth model: {args.fixedmc_truth_model}")
         print(f"FixedMC events: {args.fixedmc_events}")

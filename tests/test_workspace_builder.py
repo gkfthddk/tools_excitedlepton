@@ -159,6 +159,48 @@ def test_rawmapped_fixed_endpoint_orthodijet_repivots_only_dijet():
     assert "atlas_0.setConstant(true);" in macro
 
 
+def test_orthodijet_accepts_custom_pivot_and_preserves_default():
+    common = dict(
+        year="18",
+        channel="Estar",
+        mass=2000,
+        params=(98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+        data_path="unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="vv",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    )
+    default_macro = build_macro(**common)
+    custom_macro = build_macro(**common, orthogonal_dijet_pivot_gev=7.5)
+
+    default_pivot = ORTHOGONAL_DIJET_PIVOT_GEV / 13000.0
+    custom_pivot = 7.5 / 13000.0
+    assert f"dijet_1*log((mllg/13000.)/{default_pivot:.12g})" in default_macro
+    assert f"dijet_1*log((mllg/13000.)/{custom_pivot:.12g})" in custom_macro
+    assert default_macro != custom_macro
+
+
+def test_orthodijet_rejects_nonpositive_pivot():
+    with pytest.raises(ValueError, match="finite and positive"):
+        build_macro(
+            "18",
+            "Estar",
+            2000,
+            (98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+            "unused.root",
+            workspace_mode="fixedmc",
+            fixedmc_truth_model="vv",
+            fixedmc_debug_multipdf=True,
+            safe_background_functions=True,
+            dimensionless_dijet=True,
+            background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+            orthogonal_dijet_pivot_gev=0.0,
+        )
+
+
 def test_validated_fixedmc_generation_semantics_apply_to_muon_channel():
     macro = build_macro(
         "17",
