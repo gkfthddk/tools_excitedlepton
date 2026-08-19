@@ -491,6 +491,17 @@ Without `--decorrelated-background`, the script retains the legacy shared
 background names for compatibility and should not be used for the final
 multi-year production.
 
+Here, continuous-parameter decorrelation means replacing a common coefficient
+vector in
+`L_2017(theta) L_2018(theta)` with independent variables in
+`L_2017(theta_2017) L_2018(theta_2018)`. It changes only parameter sharing:
+the Dijet/VV/Atlas formulas, order, fit range, bounds, background normalization
+treatment, data, and signal model remain unchanged. This is distinct from
+`pdf_index` decorrelation. The former allows year-specific fitted shape
+coefficients within a family; the latter allows year-specific RooMultiPdf
+family choices. “Decorrelated” here does not mean assigning a zero Gaussian
+correlation coefficient.
+
 For the current AN260710 production, both `shape_workspaces_v4/` and the
 background-decorrelated `shape_workspaces_v5/` contain 22 ROOT workspaces in
 each of `2017e`, `2018e`, `2017m`, and `2018m`. The v5 card production has 44
@@ -510,6 +521,78 @@ AN260710_limit_20260710/plots_v5/
 
 Use these v5 outputs for the final background-decorrelated result. The older
 `tables/` and `plots/` directories are retained only for comparison and audit.
+
+To isolate whether the low-mass v4-to-v5 shift comes from the continuous
+background coefficients or from the discrete `pdf_index`, prepare the focused
+250/500 GeV four-way A/B test with:
+
+```bash
+./prepare_background_correlation_ab.sh
+```
+
+This creates `bkgcorr_ab/` cases `sh-sh`, `sh-di`, `di-sh`, and `di-di`,
+where `sh` and `di` mean shared and year-decorrelated, respectively. The
+first token describes the eight continuous background parameters and the
+second describes `pdf_index`. The default invocation only prepares and
+dry-runs the 16-job manifest. After reviewing the generated cards, submit with:
+
+```bash
+./prepare_background_correlation_ab.sh --submit
+```
+
+After all jobs finish, activate the `llgm` Python environment and run:
+
+```bash
+python3 summarize_background_correlation_ab.py
+```
+
+The CSV and plot are written under `bkgcorr_ab/summary/`. This test changes
+only the year correlation model; signal, data, background formulas and bounds,
+normalization treatment, POI range, and robust minimizer options stay fixed.
+
+The focused test is complete. All 16 jobs produced valid ordered expected
+quantiles without the configured fit-failure signatures. The median result
+shows that continuous-parameter decorrelation drives the low-mass shift:
+`di-sh / sh-sh` is 1.678 and 1.581 for eeg at 250 and 500 GeV, and 0.700
+and 0.753 for mmg. Index-only decorrelation changes the eeg medians by about
+-3.5% and -3.9% and leaves the two mmg medians unchanged. Once the continuous
+parameters are decorrelated, additionally decorrelating `pdf_index` changes
+the medians by at most 1.6%.
+
+To decompose the separate 17--21% legacy-230726-to-v4-robust shift at 250 GeV,
+prepare the controlled 250/500 GeV test with:
+
+```bash
+./prepare_legacy_v4_ab.sh
+```
+
+It creates four short cases under `AN260710_limit_20260710/legacy_v4_ab/`:
+
+```text
+ll  legacy signal + legacy nuisances
+fl  final signal + legacy nuisances
+fs  final signal + v4 scale/resolution nuisances
+fv  final signal + full v4 nuisances
+```
+
+All four cards use the same legacy background and data workspaces, signal
+rates, shared background coefficients and `pdf_index`, and current robust
+Combine options. Thus `fl/ll` isolates the nominal signal-PDF update,
+`fs/fl` isolates the scale/resolution nuisance implementation, and `fv/fs`
+isolates the remaining normalization-systematic updates. The additional
+`ll/legacy-230726` and `v4-robust/fv` comparisons test reproduction across the
+old and current Combine/runtime paths. This test does not introduce the final
+bias-study dimensionless background basis.
+
+The default command writes and validates the 16 cards and Condor manifests but
+does not submit. After review, submit and summarize with:
+
+```bash
+./prepare_legacy_v4_ab.sh --submit
+python3 summarize_legacy_v4_ab.py
+```
+
+The summary CSVs and plot are written under `legacy_v4_ab/summary/`.
 
 The 44 independent v5 mass/channel limits can be submitted to HTCondor with:
 
@@ -547,3 +630,12 @@ sqrt(2.5^2 - 0.2^2) = 2.49%
 When adding 2016 later, extend the same split scheme rather than adding a
 correlated Run-2 luminosity nuisance on top of full per-year total
 uncertainties.
+
+Full Run 2 preparation is documented in `limit/full_run2/README.md`. Use
+`limit/prepare_full_run2_combination.py --audit-only` to validate the
+authoritative 2016-card manifest, exact hashes, mass coverage, shape-file
+references, and the explicit nuisance-correlation policy before creating any
+combined card. The recovered external legacy cards through 5000 GeV can be
+inventoried with `limit/inventory_legacy_2016_cards.py`, but remain
+unvalidated; no authoritative 2016 statistical model is currently stored in
+this repository.

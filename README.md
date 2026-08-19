@@ -115,16 +115,16 @@ setups must be generated in fresh directories; do not reuse old workspaces or
 datacards after changing the basis or seeds.
 
 Closure reports are built directly from canonical `fitDiagnostics*.root`
-files. For the 2018 electron 300-toy production:
+files. For the final 2018 electron 1000-toy production:
 
 ```bash
 python summarize_bias_closure.py \
-  --input dijet:18edijet:ws_18e_dj_ortho_250-6000_t300_seed654321_s0 \
-  --input vv:18evv:ws_18e_vv_ortho_250-6000_t300_seed654321_s0 \
-  --input atlas:18eatlas:ws_18e_at_ortho_250-6000_t300_seed654321_s0 \
+  --input dijet:18edijet:ws_18e_dj_o_t1k \
+  --input vv:18evv:ws_18e_vv_o_t1k \
+  --input atlas:18eatlas:ws_18e_at_o_t1k \
   --expected-files 198 \
-  --expected-toys 300 \
-  --output-dir bias_report_18e_ortho_t300_s654321
+  --expected-toys 1000 \
+  --output-dir bias_report_18e_t1k
 ```
 
 The primary result is the inclusive median pull. The clean median, requiring
@@ -133,18 +133,48 @@ fractions must always be reported. Current closure checkpoints are:
 
 | Year-channel combination | Toys | Max fixed inclusive | Max fixed clean | Criterion |
 |---|---:|---:|---:|---|
-| 2018e | 300 | 0.347 | 0.371 | pass |
-| 2017e | 300 | 0.251 | 0.251 | pass |
-| 2017m | 300 | 0.314 | 0.314 | pass |
-| 2018m | 300 | 0.495 | 0.497 | pass |
+| 2018e | 1000 | 0.358 | 0.358 | pass |
+| 2017e | 1000 | 0.283 | 0.284 | pass |
+| 2017m | 1000 | 0.352 | 0.352 | pass |
+| 2018m | 1000 | 0.442 | 0.442 | pass |
 
 The original 2018m 300-toy grid had two disclosed marginal excursions.
 Independent 300-toy repeats passed, and the corresponding combined-600 medians
-are at most 0.391 in absolute median pull. The table reports the final 2018m
-maximum after incorporating the combined confirmations while preserving the
-original excursions in the closure report. The prepared 1000-toy production is
-not a completed result until all four year-channel combinations pass the output
-and seed-mapping audits.
+are at most 0.391 in absolute median pull. They remain historical checks. The
+fresh deterministic per-job-seed 1000-toy production is now the final result:
+all four year-channel combinations pass the complete output, seed-mapping,
+inclusive/clean closure, and fit-status audits.
+
+#### Orthogonal-Dijet pivot A/B screening
+
+The validated nominal remains the 18 GeV pivot. For a controlled numerical
+screening, `make_bias_setup.py` and `utils/workspace_builder.py` accept
+`--orthogonal-dijet-pivot-gev`; omitting it preserves 18 GeV. Prepare the 2018e
+7.0/7.5/8.0 GeV candidates and a paired 18.0 GeV control with:
+
+```bash
+./prepare_orthogonal_dijet_pivot_scan.sh
+```
+
+This creates 12 fresh 100-toy setups (four pivots times three truth models)
+using identical deterministic per-job seeds across pivots for matched A/B
+comparisons. It validates the pivot written into every macro, job counts, and
+toy/FitDiagnostics seed mapping, but does not submit the DAGs. Submit all 12 only
+after an explicit decision with:
+
+```bash
+./submit_orthogonal_dijet_pivot_scan.sh --submit
+```
+
+After all DAGs finish, build the four closure reports and compact comparison
+table with:
+
+```bash
+./summarize_orthogonal_dijet_pivot_scan.sh
+```
+
+Do not promote a candidate from this 100-toy screen. A selected pivot requires
+a fresh 300-toy decision production before any final all-channel validation.
 
 ## Signal Fits
 
@@ -296,6 +326,16 @@ both `eeg` and `mmg` contain all 22 expected-limit ROOT files, all expected
 quantiles are finite and ordered, and the checked logs contain no configured
 fit-failure signature. Use v5 for the current 2017+2018 expected result. No
 observed limits are included.
+
+The repository does not yet contain the authoritative published 2016
+statistical model, so the current result must not be labeled Full Run 2.
+Recovered external legacy counting cards have been inventoried at the 12 common
+mass points per channel through 5000 GeV, but remain unvalidated.
+`limit/inventory_legacy_2016_cards.py`,
+`limit/prepare_full_run2_combination.py`, and `limit/full_run2/` provide a
+guarded provenance, SHA-256, mass-grid, shape-path, and nuisance-correlation
+audit for reviewing and adding them. The tool prepares text
+cards only; it does not silently run Combine or create a compositeness result.
 
 The theory curves retain the existing published NLO k-factor because no
 updated k-factor calculation is introduced in this analysis. Keep the original

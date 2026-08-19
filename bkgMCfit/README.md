@@ -91,6 +91,39 @@ only because ordinary Wilks calibration does not apply directly to weighted
 events. A primary p-value below 0.05 favors the more complex model, provided
 both fits have status 0 and covariance quality at least 2.
 
+### Current model-order result
+
+The 30-log-bin weighted-MC result is not a universal order-2 selection:
+
+- `order1_vs_order2`: every channel and family favors order 2;
+- `order2_vs_order3`: 2017e, 2017m, and 2018m keep order 2, while 2018e favors
+  order 3 for Dijet, VV, and Atlas (`p=0.0383`, `0.00750`, and `0.00576`);
+- `fixed_vs_float_endpoint`: all tested VV/Atlas cases keep the fixed endpoint.
+
+The 2018e order-3 fits have acceptable status/covariance quality and interior
+coefficients. The weighted pseudo-likelihood ratio and 10% data cross-check do
+not favor order 3. Fixed-endpoint order 2 is nevertheless retained as the
+common final nominal for all four year-channels: its fit quality is adequate,
+the complementary checks do not corroborate a need for order 3, a
+channel-specific extra deformation is not justified by this one approximate
+binned weighted-MC test alone, and the order-2 setup passes the full
+four-channel 1000-toy closure. Record the 2018e result as a diagnostic exception
+rather than describing order 2 as a universal F-test conclusion.
+
+The following predeclared binning scan is optional robustness work, not a
+prerequisite for retaining the nominal order 2. Run each bin count separately,
+without overwriting the nominal output:
+
+```bash
+for bins in 20 25 30 40 50; do
+  bkgMCfit/run_fixed_endpoint_ftest.sh --mode mc --yearch 2018e --bins "${bins}" --output-dir "/tmp/fixed_endpoint_ftest_2018e_bins${bins}"
+done
+```
+
+Do not select a binning after looking for the preferred decision. An
+order-3-truth closure is likewise optional and must not be used for post-hoc
+model tuning.
+
 The previously established 10% data sample remains available as a secondary
 cross-check:
 

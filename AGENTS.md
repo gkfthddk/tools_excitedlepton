@@ -201,6 +201,32 @@ resolution columns use AN Table 12 signal-normalization assignments:
 effects reported as `<0.1%` in `mmg`. They are not derived from fitted-mean
 shifts. The v3 table is retained only as the pre-correction audit input.
 
+
+When documenting or presenting these uncertainties, call only
+`egm_scale_<year>` and `muo_scale_<year>` signal-shape nuisances. They are
+Gaussian `param 0 1` nuisances that move the signal-PDF mean in the final v5
+workspace. The current `egm_res_<year>` and `muo_res_<year>` entries are
+signal-yield `lnN` nuisances; `sigma` and `Gsigma` remain fixed. Do not describe
+or plot the resolution terms as width morphing unless the Combine workspace is
+changed to implement and constrain an explicit width dependency.
+
+The preferred implementation-evidence plot evaluates the final v5 workspace
+at nuisance values `-1`, `0`, and `+1`, unit-normalizes the three signal PDFs,
+and includes a varied/nominal ratio panel. Use `eeg` EGM scale and `mmg` muon
+momentum scale as the main two-panel example; an `mmg` EGM-scale panel is an
+optional appendix check. A unit-normalized resolution-shape plot is not useful
+for the current model because the `lnN` nuisance changes only the signal yield;
+show its `1.01` or `1.001` normalization assignment instead.
+
+Do not claim that a shape uncertainty is included merely because shifted
+samples were fitted. Require evidence of the final workspace dependency, the
+matching Gaussian nuisance in the v5 datacard, an unfrozen Combine command, and
+either a direct `+/-1 sigma` workspace response or a validated impact scan. The
+current presentation evidence is under
+`presentation_export_20260810/04_systematics/02_final_workspace_scale_nuisance_response.*`
+and `shape_nuisance_implementation_audit.md`. The validated `eeg` impact checks
+EGM nuisances; no validated `mmg` impact ranking exists yet.
+
 The 264-row resolution integral diagnostic is complete. EGM migration is zero;
 the largest muon migration is below `2e-7` and is numerical precision. This is
 not a shifted-selection acceptance calculation and does not replace the AN
@@ -308,13 +334,11 @@ reason to redo the published 2016 analysis; it is still not just an unchecked
 Keep analysis-production status separate from external approval and document
 closure. The current remaining items are:
 
-- obtain the electron-trigger review green light and answer the question about
-  the post-scale-factor data/background agreement;
+- obtain the electron-trigger scale-factor green light and answer the question
+  about the post-scale-factor data/background agreement;
 - complete the CMS Statistics Committee review questionnaire;
 - confirm the ANv3 comment status with the previous analysis team and close any
   unresolved comments;
-- validate the prepared 1000-toy production for all four year-channel
-  combinations before calling it complete;
 - document the provenance of the existing muon-trigger assignments and the
   legacy 5500/6000 GeV systematic inputs;
 - regenerate and validate multiple-Lambda curves, the `m* = Lambda` benchmark,
@@ -323,6 +347,32 @@ closure. The current remaining items are:
 - complete a representative `mmg` nuisance-impact validation.
 
 ## Analysis Reporting Terminology
+
+- Use `electron-trigger scale factor` or `electron-trigger SF` for the
+  correction applied to simulated events, and use `electron-trigger
+  scale-factor green light` for the corresponding remaining item. Do not
+  shorten this to
+  `electron-trigger efficiency` or `trigger efficiency`: an efficiency is
+  measured separately in data or simulation, whereas the scale factor is their
+  ratio, `SF_trig = epsilon_data / epsilon_MC`.
+- Describe the associated nuisance as the `uncertainty associated with the
+  electron-trigger SF` or, when discussing its measured effect, the
+  `electron-trigger-SF-induced signal-normalization variation`.
+- Do not infer the nominal MC trigger selection from the presence of an SF.
+  State whether the emulated HLT decision is required in MC only after checking
+  the analyzer; otherwise explicitly mark that implementation detail as
+  unverified.
+- In slides and scripts, state the required fact directly. Do not add an
+  unsolicited contrast, rebuttal, defense, or justification such as `not X but
+  Y`, `rather than`, `only`, or `instead` unless the distinction is necessary
+  to define the analysis or answer an actual review question.
+- Do not introduce evaluative words such as `imperfect`, `stable`, `safer`, or
+  `dominant` unless they are supported by a stated test or quantitative result.
+  Avoid wording that creates a new concern and then answers it.
+- Do not append implementation context, completion qualifiers, or anticipated
+  Q&A merely because it may be useful. Preserve the original claim, scope, and
+  status; add context only when the user requests it or the sentence would
+  otherwise be technically ambiguous.
 
 - Prefer `year-channel combination` for one of `2017e`, `2018e`, `2017m`, and
   `2018m`; use `category` only when referring to an actual statistical-model
@@ -411,6 +461,29 @@ validated strategy 0; strategy 1 remains available only for explicit A/B
 diagnostics. The earlier 100-toy orthogonal results are reference results; use
 these 300-toy directories for the final strategy decision.
 
+### Current Fixed-Endpoint F-Test Status
+
+The M250 weighted-MC tests with 30 logarithmic bins do not universally select
+order 2. The primary Pearson/F-test favors order 2 over order 1 for every
+year-channel and family. For order 2 versus order 3, 2017e, 2017m, and 2018m
+keep order 2, but 2018e favors order 3 for Dijet, VV, and Atlas with p-values
+0.0383, 0.00750, and 0.00576. The 2018e order-3 coefficients are interior and
+the fits have acceptable status/covariance quality, so do not dismiss this as
+a boundary or minimizer failure.
+
+The weighted pseudo-likelihood ratio and the 2018e 10% data likelihood-ratio
+cross-check do not favor order 3. Retain fixed-endpoint order 2 as the common
+final nominal for all four year-channel combinations: it gives adequate fit quality, avoids
+adding a channel-specific deformation based on one approximate binned
+weighted-MC test, and passes the complete four-channel 1000-toy closure. The
+2018e result is a disclosed diagnostic exception, not a requirement to use
+order 3. Do not claim that every F-test chose order 2; state instead that order
+2 was retained as the common nominal after considering F-test, fit-quality,
+parsimony, complementary checks, and bias closure together. A predeclared
+binning/MC-stat scan or order-3-truth closure may be run as an optional
+robustness study, but it is not a blocker for the nominal order-2 choice and
+must not be used for post-hoc tuning.
+
 ### Final 1000-Toy Validation
 
 Use 300-toy scans to choose and freeze the background basis and fit strategy.
@@ -434,7 +507,7 @@ seed for every mass/injection job in a new final production. Use a different
 base seed for each channel and verify that all generated toy-job seeds are
 globally unique before submission.
 
-The prepared final configuration is four channels times three truth models,
+The validated final configuration is four channels times three truth models,
 using the frozen `dimensionless_rawmapped_fixed_endpoint_orthodijet` basis,
 fixed VV/Atlas endpoint 10, order 2, M2000 Dijet strategy 0, and the final
 `AN_260710rangefix_final` signal fits. The fresh setup directories are:
@@ -447,8 +520,25 @@ They are generated by `prepare_all_channels_1000toy.sh` with channel base seeds
 `910017`, `910027`, `910018`, and `910028`. The setup-generation audit requires
 12 directories, 22 workspace macros/cards per directory, 66 toy jobs and 198
 FitDiagnostics jobs per directory, 792 globally unique toy seeds, and matching
-toy/FitDiagnostics seeds. These directories are prepared but are not validated
-until every DAG has finished and all expected outputs pass checks.
+toy/FitDiagnostics seeds. All 12 productions are complete. Each year-channel
+summary contains 594 canonical FitDiagnostics files and 594,000 toy rows.
+
+The final maximum absolute fixed-model median pulls are:
+
+| Year-channel | Inclusive | Clean | M250 inclusive |
+|---|---:|---:|---:|
+| 2017e | 0.283 | 0.284 | 0.188 |
+| 2017m | 0.352 | 0.352 | 0.176 |
+| 2018e | 0.358 | 0.358 | 0.193 |
+| 2018m | 0.442 | 0.442 | 0.305 |
+
+All four year-channel combinations pass `|median pull| < 0.5`. The global worst row is 2018m,
+VV truth, 2-sigma injection, M2500, fixed Dijet at `-0.4416`; its bootstrap
+95% interval does not reach `-0.5`. Across all fixed fits, 8,469/1,584,000
+rows (0.535%) have bad encoded status and eight rows have invalid asymmetric
+uncertainties. The largest single-file bad-status fraction remains the
+low-mass Dijet-truth 0s fixed-VV fit, reaching 5.3% in 2018e. Final reports are
+`bias_report_{17e,17m,18e,18m}_t1k/`.
 
 After completion, report fixed-model inclusive and clean median pulls together
 with encoded bad-status and invalid-`rErr` fractions. Treat Envelope results as
@@ -546,6 +636,93 @@ despite its name:
 ```
 
 Use this for quick affected-mass checks before full grid reruns.
+
+## PAG Presentation Result Packaging
+
+- Build a dated, self-contained export directory such as
+  `presentation_export_YYYYMMDD/`. Copy presentation assets into it; do not
+  overwrite canonical analysis outputs merely to change labels or layout.
+- Use only the currently validated final sources: the four 1000-toy bias
+  reports, `AN_260710rangefix_final` signal fits,
+  `AN_260710_scale_shift_final_v3` scale fits, v5 blind expected limits, and
+  validated impact results. Failed or diagnostic impact directories must be
+  identified as diagnostics and must not appear as final results.
+- For bias closure, prefer the existing ROOT-based median-pull plots over a
+  stylistically recreated Python version. Fixed Dijet/VV/Atlas fits are the
+  primary result and Envelope is secondary. The slide or accompanying table
+  must state inclusive and clean median pulls, bad encoded-status fraction,
+  invalid-uncertainty fraction, toy count, seed mode, mass range, and the
+  `|median pull| < 0.5` criterion.
+- When explaining the final dimensionless background implementation, define
+  `x = m_llgamma / (13 TeV)` (`m_llgamma / 13000` when masses are in GeV) and
+  describe the Dijet/VV/Atlas formulas as being
+  evaluated with dimensionless logarithms and finite, conditioned parameter
+  ranges. The final Orthogonal-Dijet form re-pivots the Dijet logarithm at
+  18 GeV to reduce parameter correlation; this is a coordinate
+  reparameterization, not a mass-local correction.
+- Distinguish numerical reparameterization from model selection. Rewriting the
+  raw powers with dimensionless `x` and exponential log-polynomials is the
+  numerically stable implementation of the intended shape family. Fixing the
+  VV/Atlas endpoint powers to 10 and choosing order 2 are frozen background-
+  basis choices validated by the toy studies; do not present those choices as
+  consequences of making the variable dimensionless.
+- For PAG slides, do not use the unexplained internal shorthand `safe form`.
+  Prefer: "Background functions are implemented in a dimensionless,
+  numerically stable parameterization." State that the same frozen form is
+  applied to every mass, year-channel, truth model, and 0s/1s/2s injection.
+  Make clear that no isolated mass point receives a special production
+  treatment. Put the detailed formulas and parameter bounds in backup slides.
+- Any change to the dimensionless basis, pivot, endpoint constraint, order,
+  seed table, or parameter bounds requires fresh setup directories. Revalidate
+  the common configuration before using it in presentation results; do not
+  infer validity from algebraic equivalence alone.
+- In a final bias presentation export, use this flat channel layout:
+  `03_bias_closure/{17e,17m,18e,18m}/{dijet,vv,atlas}/`. Each channel directory
+  contains only its nine final 1000-toy ROOT median-pull plots for 0s/1s/2s.
+  Put `ROOT_QUICKLOOK_4CH_FINAL1000_2S.png` and
+  `summary_4channel_final.csv` directly under `03_bias_closure/`; keep QA plots
+  under `qa_matplotlib/`. Do not add intermediate `root_based/`,
+  `root_final_1000/`, or per-channel report-CSV layers.
+- When refreshing the final bias export, replace the presentation copies in the
+  four channel directories with the current final 1000-toy ROOT plots. Exclude
+  legacy, 100-toy, 300-toy, focused 600-toy, and old-versus-new plot copies from
+  the final package. This cleanup applies only to the presentation export; do
+  not delete canonical workspaces, reports, or audit sources.
+- Apply CMS labels consistently:
+  - use `CMS Simulation` for signal-model and other MC-only plots;
+  - use `CMS Work in progress` for data fits, bias pseudo-experiments, blind
+    expected limits, and impacts;
+  - do not use `CMS Preliminary` unless the result has received the required
+    approval for that label.
+- With current `mplhep`, `mh.cms.label(data=False)` already supplies the
+  `Simulation` qualifier. Do not also pass `label="Simulation"`; that renders
+  `CMS Simulation Simulation`. Inspect the exported PNG/PDF and require exactly
+  one CMS status qualifier before packaging or placing the plot on a slide.
+- Use CMS-like styling for newly produced Python figures, preferably
+  `mplhep.style.use("CMS")`. Keep luminosity and collision energy in the usual
+  top-right position. Do not put internal source paths or audit footnotes
+  inside the plotting area; record provenance in `SOURCE_NOTES.md` instead.
+- Expected-limit slides must identify the result as blind expected. Do not
+  report an observed limit while data remain blinded. Scale-variation plots must state
+  that variations are evaluated relative to the final nominal signal model.
+- Present systematics in two slides when space permits. First show the
+  documented 2017--2018 uncertainty inventory (AN Table 12). Then show the
+  direct final-v5-workspace `theta = 0, +/-1` response for `egm_scale_<year>`
+  and `muo_scale_<year>`. Treat the fitted-mean scan as derivation evidence and
+  the workspace response as implementation evidence. State that resolution
+  terms are signal-yield `lnN` nuisances, not width morphing.
+- A frozen packaged export should contain `README.md`, `COPY_TO_LOCAL.md`,
+  `SLIDE_OUTLINE_KO.md`, `SOURCE_NOTES.md`, `PLOT_LABEL_POLICY.md`, a quicklook,
+  a sorted `FILE_INDEX.txt`, and `SHA256SUMS`. Rebuild composite quicklooks
+  after relabeling their source panels so old embedded labels do not survive.
+- Use `rsync` of the export directory as the default handoff path. For ordinary
+  presentation edits, update and validate the directory only; do not rebuild
+  the sibling tarball or regenerate the full checksum manifest on every edit.
+  Rebuild `FILE_INDEX.txt`, `SHA256SUMS`, and the tar archive only when the user
+  explicitly requests a frozen archive or final packaged handoff. At that time,
+  validate PNG/PDF counts, run `sha256sum -c SHA256SUMS`, inspect the archive
+  listing, and report its size and SHA-256 digest. Keep presentation exports
+  and archives untracked unless the user explicitly requests a commit.
 
 ## Safety And Style
 
