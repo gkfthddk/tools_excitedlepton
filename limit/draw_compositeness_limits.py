@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Convert expected cross-section limits into compositeness-scale limits.
 
-The conversion is deliberately strict: theory points must bracket every
-expected quantile at each plotted mass, theory cross sections must decrease
-with Lambda, and extrapolation is never performed.  Use ``--allow-partial``
-only for explicitly labelled diagnostic plots when the theory grid is
-incomplete.
+The default ``grid`` conversion is deliberately strict: theory points must
+bracket every expected quantile and extrapolation is never performed.  The
+explicit ``legacy-power`` mode reproduces the mass-specific power-law inverse
+formulas used by the recovered 2023 workbook.  It records every extrapolated
+quantile and remains a diagnostic legacy reproduction rather than a new
+theory calculation.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ LIMIT_COLUMNS = (
     "exp_p2s",
 )
 LAMBDA_COLUMNS = tuple(f"lambda_{name[4:]}_TeV" for name in LIMIT_COLUMNS)
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_LEGACY_POWER_FITS = SCRIPT_DIR / "legacy_compositeness_power_fits_230626.csv"
 
 
 class ValidationError(ValueError):
@@ -59,6 +62,18 @@ class TheoryPoint:
 
 
 @dataclass(frozen=True)
+class LegacyPowerFit:
+    mass_GeV: float
+    coefficient_GeV: float
+    exponent: float
+    sigma_fit_min_fb: float
+    sigma_fit_max_fb: float
+    fit_point_count: int
+    source_formula: str
+    source_label: str
+
+
+@dataclass(frozen=True)
 class ConvertedRow:
     mass_GeV: float
     exp_m2s_fb: float
@@ -75,6 +90,14 @@ class ConvertedRow:
     theory_lambda_max_TeV: float
     theory_sigma_max_fb: float
     theory_sigma_min_fb: float
+    lambda_median_below_mstar: bool
+    lambda_band_enters_below_mstar: bool
+    conversion_method: str
+    lambda_m2s_extrapolated: bool
+    lambda_m1s_extrapolated: bool
+    lambda_median_extrapolated: bool
+    lambda_p1s_extrapolated: bool
+    lambda_p2s_extrapolated: bool
 
     def lambda_values(self) -> tuple[float, ...]:
         return (
@@ -83,6 +106,15 @@ class ConvertedRow:
             self.lambda_median_TeV,
             self.lambda_p1s_TeV,
             self.lambda_p2s_TeV,
+        )
+
+    def extrapolated_values(self) -> tuple[bool, ...]:
+        return (
+            self.lambda_m2s_extrapolated,
+            self.lambda_m1s_extrapolated,
+            self.lambda_median_extrapolated,
+            self.lambda_p1s_extrapolated,
+            self.lambda_p2s_extrapolated,
         )
 
 
@@ -225,6 +257,86 @@ def load_theory_points(path: Path) -> list[TheoryPoint]:
     return points
 
 
+def load_legacy_power_fits(path: Path) -> list[LegacyPowerFit]:
+    """Load the audited inverse formulas ``Lambda_GeV = A * sigma_fb**b``."""
+
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(line for line in handle if not line.lstrip().startswith("#"))
+        required = {
+            "mass_GeV",
+            "coefficient_GeV",
+            "exponent",
+            "sigma_fit_min_fb",
+            "sigma_fit_max_fb",
+            "fit_point_count",
+            "source_formula",
+            "source_label",
+        }
+        missing = sorted(required - set(reader.fieldnames or ()))
+        if missing:
+            raise ValidationError(
+                f"{path}: missing legacy power-fit columns: {', '.join(missing)}"
+            )
+        fits = []
+        seen_masses = set()
+        for line_number, raw in enumerate(reader, start=2):
+            mass = finite_positive(raw["mass_GeV"], context=f"{path}:{line_number}:mass_GeV")
+            if mass in seen_masses:
+                raise ValidationError(f"{path}:{line_number}: duplicate mass {mass:g} GeV")
+            coefficient = finite_positive(
+                raw["coefficient_GeV"],
+                context=f"{path}:{line_number}:coefficient_GeV",
+            )
+            try:
+                exponent = float(raw["exponent"])
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(
+                    f"{path}:{line_number}:exponent: expected a number"
+                ) from exc
+            if not math.isfinite(exponent) or exponent >= 0:
+                raise ValidationError(
+                    f"{path}:{line_number}:exponent: expected a finite negative value"
+                )
+            sigma_min = finite_positive(
+                raw["sigma_fit_min_fb"],
+                context=f"{path}:{line_number}:sigma_fit_min_fb",
+            )
+            sigma_max = finite_positive(
+                raw["sigma_fit_max_fb"],
+                context=f"{path}:{line_number}:sigma_fit_max_fb",
+            )
+            if sigma_min >= sigma_max:
+                raise ValidationError(
+                    f"{path}:{line_number}: require sigma_fit_min_fb < sigma_fit_max_fb"
+                )
+            try:
+                point_count = int(raw["fit_point_count"])
+            except (TypeError, ValueError) as exc:
+                raise ValidationError(
+                    f"{path}:{line_number}:fit_point_count: expected an integer"
+                ) from exc
+            if point_count < 2:
+                raise ValidationError(
+                    f"{path}:{line_number}:fit_point_count: expected at least two points"
+                )
+            fits.append(
+                LegacyPowerFit(
+                    mass,
+                    coefficient,
+                    exponent,
+                    sigma_min,
+                    sigma_max,
+                    point_count,
+                    raw["source_formula"],
+                    raw["source_label"],
+                )
+            )
+            seen_masses.add(mass)
+    if len(fits) < 2:
+        raise ValidationError(f"{path}: at least two legacy power fits are required")
+    return sorted(fits, key=lambda fit: fit.mass_GeV)
+
+
 def group_theory_points(points: Iterable[TheoryPoint]) -> dict[float, list[TheoryPoint]]:
     grouped: dict[float, list[TheoryPoint]] = {}
     for point in points:
@@ -237,14 +349,24 @@ def validate_mass_theory(
     points: Sequence[TheoryPoint],
     *,
     min_points: int = 2,
+    include_lambda_below_mass: bool = False,
 ) -> list[TheoryPoint]:
     validity_floor = mass_GeV / 1000.0
     tolerance = max(1e-12, validity_floor * 1e-10)
-    valid = [point for point in points if point.lambda_TeV + tolerance >= validity_floor]
+    valid = (
+        list(points)
+        if include_lambda_below_mass
+        else [point for point in points if point.lambda_TeV + tolerance >= validity_floor]
+    )
     if len(valid) < min_points:
+        region = (
+            "the full source grid"
+            if include_lambda_below_mass
+            else f"the valid region Lambda >= M* ({validity_floor:g} TeV)"
+        )
         raise ValidationError(
-            f"mass {mass_GeV:g} GeV: need at least {min_points} theory points in the "
-            f"valid region Lambda >= M* ({validity_floor:g} TeV), found {len(valid)}"
+            f"mass {mass_GeV:g} GeV: need at least {min_points} theory points in "
+            f"{region}, found {len(valid)}"
         )
     for left, right in zip(valid, valid[1:]):
         if not left.lambda_TeV < right.lambda_TeV:
@@ -286,18 +408,41 @@ def invert_theory(points: Sequence[TheoryPoint], target_fb: float, *, mass_GeV: 
     raise AssertionError("validated theory bracket did not contain target")
 
 
+def invert_legacy_power(fit: LegacyPowerFit, target_fb: float) -> float:
+    """Evaluate the exact rounded inverse formula stored in the legacy workbook."""
+
+    if not math.isfinite(target_fb) or target_fb <= 0:
+        raise ValidationError(
+            f"mass {fit.mass_GeV:g} GeV: legacy power inversion requires positive sigma"
+        )
+    return fit.coefficient_GeV * target_fb**fit.exponent / 1000.0
+
+
+def _outside_fit_range(fit: LegacyPowerFit, target_fb: float) -> bool:
+    tolerance = 1e-12
+    return (
+        target_fb < fit.sigma_fit_min_fb * (1.0 - tolerance)
+        or target_fb > fit.sigma_fit_max_fb * (1.0 + tolerance)
+    )
+
+
 def convert_limits(
     limits: Sequence[LimitRow],
     theory_points: Sequence[TheoryPoint],
     *,
     allow_partial: bool = False,
+    include_lambda_below_mass: bool = False,
 ) -> tuple[list[ConvertedRow], list[str]]:
     theory_by_mass = group_theory_points(theory_points)
     converted = []
     skipped = []
     for row in limits:
         try:
-            points = validate_mass_theory(row.mass_GeV, theory_by_mass.get(row.mass_GeV, ()))
+            points = validate_mass_theory(
+                row.mass_GeV,
+                theory_by_mass.get(row.mass_GeV, ()),
+                include_lambda_below_mass=include_lambda_below_mass,
+            )
             lambdas = tuple(
                 invert_theory(points, value, mass_GeV=row.mass_GeV) for value in row.values()
             )
@@ -307,7 +452,8 @@ def convert_limits(
                     f"(m2s >= m1s >= median >= p1s >= p2s): {lambdas}"
                 )
             validity_floor = row.mass_GeV / 1000.0
-            if lambdas[-1] < validity_floor * (1.0 - 1e-10):
+            band_enters_below_mstar = lambdas[-1] < validity_floor * (1.0 - 1e-10)
+            if band_enters_below_mstar and not include_lambda_below_mass:
                 raise ValidationError(
                     f"mass {row.mass_GeV:g} GeV: 95% lower band enters Lambda < M*"
                 )
@@ -320,6 +466,14 @@ def convert_limits(
                     points[-1].lambda_TeV,
                     points[0].sigma_times_B_fb,
                     points[-1].sigma_times_B_fb,
+                    lambdas[2] < validity_floor * (1.0 - 1e-10),
+                    band_enters_below_mstar,
+                    "grid_loglog_interpolation",
+                    False,
+                    False,
+                    False,
+                    False,
+                    False,
                 )
             )
         except ValidationError as exc:
@@ -332,6 +486,64 @@ def convert_limits(
         )
     if not allow_partial and len(converted) != len(limits):
         raise AssertionError("strict conversion unexpectedly skipped masses")
+    return converted, skipped
+
+
+def convert_limits_legacy_power(
+    limits: Sequence[LimitRow],
+    fits: Sequence[LegacyPowerFit],
+    *,
+    allow_partial: bool = False,
+) -> tuple[list[ConvertedRow], list[str]]:
+    """Apply the recovered mass-specific legacy inverse power formulas.
+
+    The formulas are defined for any positive cross section.  Values outside
+    each chart's original fit-input range are retained and explicitly marked
+    as extrapolations in the conversion table and metadata.
+    """
+
+    fits_by_mass = {fit.mass_GeV: fit for fit in fits}
+    converted = []
+    skipped = []
+    for row in limits:
+        fit = fits_by_mass.get(row.mass_GeV)
+        if fit is None:
+            message = (
+                f"mass {row.mass_GeV:g} GeV: no recovered legacy power formula"
+            )
+            if not allow_partial:
+                raise ValidationError(message)
+            skipped.append(message)
+            continue
+        lambdas = tuple(invert_legacy_power(fit, value) for value in row.values())
+        if any(left < right for left, right in zip(lambdas, lambdas[1:])):
+            raise ValidationError(
+                f"mass {row.mass_GeV:g} GeV: converted Lambda quantiles are not ordered "
+                f"(m2s >= m1s >= median >= p1s >= p2s): {lambdas}"
+            )
+        extrapolated = tuple(_outside_fit_range(fit, value) for value in row.values())
+        validity_floor = row.mass_GeV / 1000.0
+        lambda_at_sigma_max = invert_legacy_power(fit, fit.sigma_fit_max_fb)
+        lambda_at_sigma_min = invert_legacy_power(fit, fit.sigma_fit_min_fb)
+        converted.append(
+            ConvertedRow(
+                row.mass_GeV,
+                *row.values(),
+                *lambdas,
+                lambda_at_sigma_max,
+                lambda_at_sigma_min,
+                fit.sigma_fit_max_fb,
+                fit.sigma_fit_min_fb,
+                lambdas[2] < validity_floor * (1.0 - 1e-10),
+                lambdas[-1] < validity_floor * (1.0 - 1e-10),
+                "legacy_power_formula",
+                *extrapolated,
+            )
+        )
+    if len(converted) < 2:
+        raise ValidationError(
+            f"only {len(converted)} mass point(s) have legacy power formulas; need at least two"
+        )
     return converted, skipped
 
 
@@ -358,22 +570,78 @@ def write_metadata(
     *,
     args: argparse.Namespace,
     limits_path: Path,
-    theory_path: Path,
+    theory_path: Path | None,
+    legacy_power_path: Path | None,
+    legacy_fits: Sequence[LegacyPowerFit],
     rows: Sequence[ConvertedRow],
     total_limit_rows: int,
     skipped: Sequence[str],
 ) -> None:
+    below_mstar_masses = [
+        row.mass_GeV for row in rows if row.lambda_band_enters_below_mstar
+    ]
+    median_below_mstar_masses = [
+        row.mass_GeV for row in rows if row.lambda_median_below_mstar
+    ]
+    extrapolated_masses = [
+        row.mass_GeV for row in rows if any(row.extrapolated_values())
+    ]
+    extrapolated_quantile_count = sum(
+        sum(row.extrapolated_values()) for row in rows
+    )
+    if args.conversion_mode == "legacy-power":
+        status = (
+            "legacy_power_extrapolation_partial_mass_grid"
+            if skipped
+            else "legacy_power_extrapolation"
+        )
+        validity = "legacy power formulas retained across Lambda = M* boundary"
+        interpolation = None
+        extrapolation = bool(extrapolated_quantile_count)
+    elif args.include_lambda_below_mass:
+        status = (
+            "partial_theory_coverage_with_lambda_below_mstar"
+            if skipped
+            else "complete_with_lambda_below_mstar"
+        )
+        validity = "Lambda < M* solutions retained inside the source theory grid"
+        interpolation = "piecewise linear in log(Lambda) versus log(sigma*B)"
+        extrapolation = False
+    else:
+        status = "partial_theory_coverage" if skipped else "complete"
+        validity = "Lambda >= M*"
+        interpolation = "piecewise linear in log(Lambda) versus log(sigma*B)"
+        extrapolation = False
     payload = {
-        "status": "partial_theory_coverage" if skipped else "complete",
+        "status": status,
         "channel": args.channel,
         "blind_expected_only": True,
-        "interpolation": "piecewise linear in log(Lambda) versus log(sigma*B)",
-        "extrapolation": False,
-        "validity_requirement": "Lambda >= M*",
+        "conversion_mode": args.conversion_mode,
+        "interpolation": interpolation,
+        "extrapolation": extrapolation,
+        "extrapolated_quantile_count": extrapolated_quantile_count,
+        "extrapolated_masses_GeV": extrapolated_masses,
+        "validity_requirement": validity,
+        "include_lambda_below_mass": args.include_lambda_below_mass,
+        "lambda_band_below_mstar_mass_count": len(below_mstar_masses),
+        "lambda_band_below_mstar_masses_GeV": below_mstar_masses,
+        "lambda_median_below_mstar_mass_count": len(median_below_mstar_masses),
+        "lambda_median_below_mstar_masses_GeV": median_below_mstar_masses,
         "limits_input": str(limits_path),
         "limits_input_sha256": sha256(limits_path),
-        "theory_input": str(theory_path),
-        "theory_input_sha256": sha256(theory_path),
+        "theory_input": str(theory_path) if theory_path else None,
+        "theory_input_sha256": sha256(theory_path) if theory_path else None,
+        "legacy_power_fit_input": str(legacy_power_path) if legacy_power_path else None,
+        "legacy_power_fit_input_sha256": (
+            sha256(legacy_power_path) if legacy_power_path else None
+        ),
+        "legacy_power_fit_basis": (
+            "cached workbook average[fb] before retained NLO k-factor"
+            if legacy_power_path
+            else None
+        ),
+        "legacy_manual_6000_included": False,
+        "legacy_power_formulas": [asdict(fit) for fit in legacy_fits],
         "limit_mass_count": total_limit_rows,
         "plotted_mass_count": len(rows),
         "plotted_masses_GeV": [row.mass_GeV for row in rows],
@@ -391,6 +659,7 @@ def draw_plot(
     channel: str,
     output_prefix: Path,
     partial: bool,
+    conversion_mode: str,
     cms_extra_text: str,
     luminosity_label: str,
     x_max: float,
@@ -422,14 +691,27 @@ def draw_plot(
     yellow = "#ffcc00"
     green = "#00b83f"
     band95 = ax.fill_between(
-        masses, band95_low, band95_high, color=yellow, linewidth=0, label="95% expected"
+        masses,
+        band95_low,
+        band95_high,
+        color=yellow,
+        linewidth=0,
+        label="95% expected",
+        zorder=2,
     )
     band68 = ax.fill_between(
-        masses, band68_low, band68_high, color=green, linewidth=0, label="68% expected"
+        masses,
+        band68_low,
+        band68_high,
+        color=green,
+        linewidth=0,
+        label="68% expected",
+        zorder=3,
     )
     median_line, = ax.plot(
         masses, median, color="black", linestyle=(0, (2.2, 2.2)), linewidth=1.7,
         label="Median expected",
+        zorder=6,
     )
     ax.fill_between(
         [0.0, x_max],
@@ -439,9 +721,15 @@ def draw_plot(
         edgecolor="#9a9a9a",
         linewidth=0.5,
         hatch="////",
-        zorder=0,
+        zorder=4,
     )
-    ax.plot([0.0, x_max], [0.0, x_max / 1000.0], color="#707070", linewidth=0.8, zorder=1)
+    ax.plot(
+        [0.0, x_max],
+        [0.0, x_max / 1000.0],
+        color="#707070",
+        linewidth=0.8,
+        zorder=5,
+    )
 
     lepton = "e" if channel == "eeg" else r"\mu"
     ax.set_xlabel(rf"$M_{{{lepton}^{{\star}}}}$ (GeV)", fontsize=20)
@@ -495,6 +783,16 @@ def draw_plot(
             rotation=18,
             alpha=0.82,
         )
+    if conversion_mode == "legacy-power":
+        ax.text(
+            0.98,
+            0.30,
+            "Legacy power-law reproduction",
+            transform=ax.transAxes,
+            ha="right",
+            fontsize=10.5,
+            color="#7a2020",
+        )
 
     handles = [median_line, band68, band95]
     labels = ["Median expected", "68% expected", "95% expected"]
@@ -510,7 +808,7 @@ def draw_plot(
     )
     ax.text(
         0.98,
-        0.025,
+        0.26 if conversion_mode == "legacy-power" else 0.025,
         "Blind expected-only",
         transform=ax.transAxes,
         ha="right",
@@ -533,7 +831,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--channel", choices=("eeg", "mmg"), required=True)
     parser.add_argument("--limits-csv", type=Path, required=True)
-    parser.add_argument("--theory-grid", type=Path, required=True)
+    parser.add_argument(
+        "--conversion-mode",
+        choices=("grid", "legacy-power"),
+        default="grid",
+        help="Strict grid inversion (default) or explicit recovered legacy power formulas",
+    )
+    parser.add_argument("--theory-grid", type=Path)
+    parser.add_argument(
+        "--legacy-power-fits",
+        type=Path,
+        default=DEFAULT_LEGACY_POWER_FITS,
+        help="Audited coefficient table used only by --conversion-mode legacy-power",
+    )
     parser.add_argument(
         "--output-prefix",
         type=Path,
@@ -544,6 +854,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-partial",
         action="store_true",
         help="Diagnostic only: skip masses without complete theory brackets and watermark the plot",
+    )
+    parser.add_argument(
+        "--include-lambda-below-mass",
+        action="store_true",
+        help=(
+            "Retain bracketed Lambda < M* solutions and show them in the hatched "
+            "region; no theory extrapolation is performed"
+        ),
     )
     parser.add_argument("--cms-extra-text", default="Work in progress")
     parser.add_argument("--luminosity-label", default=r"101.2 fb$^{-1}$ (13 TeV)")
@@ -570,6 +888,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--y-max must be finite and positive")
     if args.dpi <= 0:
         parser.error("--dpi must be positive")
+    if args.conversion_mode == "grid" and args.theory_grid is None:
+        parser.error("--theory-grid is required with --conversion-mode grid")
+    if args.conversion_mode == "legacy-power" and args.include_lambda_below_mass:
+        parser.error(
+            "--include-lambda-below-mass is a grid-mode option; legacy-power always "
+            "retains converted values across Lambda = M*"
+        )
     suffixes = [".csv", ".json"] if args.validate_only else [".csv", ".json", ".pdf", ".png"]
     planned_outputs = [args.output_prefix.with_suffix(suffix) for suffix in suffixes]
     existing_outputs = [path for path in planned_outputs if path.exists()]
@@ -580,10 +905,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     try:
         limits = load_limit_rows(args.limits_csv)
-        theory = load_theory_points(args.theory_grid)
-        converted, skipped = convert_limits(
-            limits, theory, allow_partial=args.allow_partial
+        theory_path = args.theory_grid if args.conversion_mode == "grid" else None
+        legacy_power_path = (
+            args.legacy_power_fits if args.conversion_mode == "legacy-power" else None
         )
+        legacy_fits: list[LegacyPowerFit] = []
+        if args.conversion_mode == "grid":
+            theory = load_theory_points(args.theory_grid)
+            converted, skipped = convert_limits(
+                limits,
+                theory,
+                allow_partial=args.allow_partial,
+                include_lambda_below_mass=args.include_lambda_below_mass,
+            )
+        else:
+            legacy_fits = load_legacy_power_fits(args.legacy_power_fits)
+            converted, skipped = convert_limits_legacy_power(
+                limits,
+                legacy_fits,
+                allow_partial=args.allow_partial,
+            )
     except (OSError, ValidationError) as exc:
         parser.error(str(exc))
 
@@ -594,7 +935,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         json_path,
         args=args,
         limits_path=args.limits_csv,
-        theory_path=args.theory_grid,
+        theory_path=theory_path,
+        legacy_power_path=legacy_power_path,
+        legacy_fits=legacy_fits,
         rows=converted,
         total_limit_rows=len(limits),
         skipped=skipped,
@@ -606,7 +949,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 converted,
                 channel=args.channel,
                 output_prefix=args.output_prefix,
-                partial=bool(skipped),
+                partial=bool(skipped) and args.conversion_mode == "grid",
+                conversion_mode=args.conversion_mode,
                 cms_extra_text=args.cms_extra_text,
                 luminosity_label=args.luminosity_label,
                 x_max=max(row.mass_GeV for row in limits),

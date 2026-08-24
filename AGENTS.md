@@ -277,6 +277,52 @@ the AN and paper; do not describe the lack of a new author response as an open
 numerical uncertainty or substitute a newly derived value without an analysis
 decision.
 
+The recovered multiple-Lambda source is the ignored local workbook
+`Cross-section_230626.xlsx`, sheet `Compositeness scale_230626`, with SHA-256
+`17ee03aa5f1f7cd1c6c74c37ebb626d4629f02f48c5bbc1f5b5f248c5ed821aa`.
+Its tracked normalized derivative is:
+
+```text
+limit/theory_grid_compositeness_230626_nlo.csv
+```
+
+Generate and validate it with:
+
+```bash
+python3 limit/extract_compositeness_theory_grid.py --force
+python3 limit/extract_compositeness_theory_grid.py --check
+```
+
+The CSV preserves 149 recovered workbook rows at 11 masses, flags the seven
+`Lambda < M*` rows as invalid, and records six cached-average audit flags where
+Excel excluded numeric-looking text cells from `AVERAGE`. Preserve the cached
+workbook averages for legacy reproducibility; do not silently replace them.
+Apply `KFACTOR_BY_MASS` exactly once. The 11-mass grid is incomplete relative
+to the final 22-mass limit grid. In the default grid mode, do not interpolate
+missing masses or extrapolate unbracketed Lambda values. Partial grid plots are
+diagnostic only.
+
+The audited legacy inverse-power coefficients are tracked in
+`limit/legacy_compositeness_power_fits_230626.csv`. The explicit
+`draw_compositeness_limits.py --conversion-mode legacy-power` mode reproduces
+the rounded mass-specific workbook formulas at the 11 available masses through
+5000 GeV. It may extrapolate in cross section as the legacy workbook did, but
+must record each extrapolated quantile in CSV/JSON and label the figure as a
+legacy power-law reproduction. The coefficient source uses cached workbook
+`average[fb]` values before the retained NLO k-factor, so this mode is an audit
+reproduction, not a replacement theory calculation. Do not synthesize a 5500
+or 6000 GeV fit; the legacy 6000 GeV point was a separate manual prescription.
+
+`limit/draw_compositeness_limits.py --include-lambda-below-mass` may be used
+to retain bracketed results in the hatched `Lambda < M*` region for explicit
+legacy-style diagnostics. It must remain opt-in, must preserve the
+no-extrapolation rule, and must record the affected masses in CSV/JSON. It
+does not authorize inventing missing 5500/6000 GeV theory points or silently
+reproducing the legacy manual 6000 GeV prescription.
+
+Against the current v5 blind expected limits, validated five-quantile coverage
+is 10/22 masses for `eeg` and 3/22 masses for `mmg`.
+
 ## Current Limit Impact State
 
 `limit/run_impacts.sh` performs blind signal-plus-background Asimov impacts by

@@ -8,7 +8,7 @@ sigma_theory(M*, Lambda) = sigma_limit(M*)
 ```
 
 at each mass and expected quantile. It uses piecewise log-log interpolation in
-Lambda and never extrapolates.
+Lambda and never extrapolates in the default `grid` mode.
 
 ## Required theory input
 
@@ -37,7 +37,7 @@ Lambda15     250      6.06
 Lambda25     250      0.822
 ```
 
-For every plotted mass, the theory points must:
+By default, for every plotted mass, the theory points must:
 
 - include at least two distinct Lambda values in the valid region
   `Lambda >= M*`;
@@ -48,6 +48,63 @@ For every plotted mass, the theory points must:
 The tool rejects duplicate/conflicting points, non-monotonic theory, malformed
 or unordered limit quantiles, missing mass points, and any requested
 extrapolation.
+
+## Displaying the `Lambda < M*` region
+
+Use `--include-lambda-below-mass` to retain bracketed solutions below the
+`Lambda = M*` boundary. The plot draws those solutions inside the hatched
+`Lambda < M*` region. This mode uses only points present in the source theory
+grid and still rejects extrapolation and missing mass points.
+
+```bash
+python limit/draw_compositeness_limits.py \
+  --channel eeg \
+  --limits-csv limit/AN260710_limit_20260710/tables/eeg/expected_limits_eeg_1718_AN260710.csv \
+  --theory-grid limit/theory_grid_compositeness_230626_nlo.csv \
+  --output-prefix limit/AN260710_limit_20260710/plots/compositeness_eeg_v4_belowm_230626 \
+  --allow-partial \
+  --include-lambda-below-mass
+```
+
+The conversion CSV records whether the median or 95% band enters
+`Lambda < M*`. The JSON records the affected masses and uses a status ending
+in `_with_lambda_below_mstar`. This display mode does not supply the missing
+5500 or 6000 GeV theory grids and does not reproduce the legacy manual 6000
+GeV prescription.
+
+## Legacy power-law reproduction
+
+The recovered workbook converted cross-section limits with a separate rounded
+inverse power formula at each of 11 masses:
+
+```text
+Lambda_GeV = A(M*) * sigma_limit_fb ^ b(M*)
+```
+
+The audited constants, original chart fit ranges, and workbook provenance are
+tracked in `legacy_compositeness_power_fits_230626.csv`. Reproduce that method
+explicitly with:
+
+```bash
+python limit/draw_compositeness_limits.py \
+  --channel eeg \
+  --limits-csv limit/AN260710_limit_20260710/tables/eeg/expected_limits_eeg_1718_AN260710.csv \
+  --conversion-mode legacy-power \
+  --allow-partial \
+  --output-prefix limit/AN260710_limit_20260710/plots/compositeness_eeg_v4_legacy_power_230626
+```
+
+This mode evaluates the legacy formulas outside their original cross-section
+fit ranges, matching the legacy procedure. The output CSV marks each affected
+quantile with an `*_extrapolated` column. The JSON records the coefficient
+table hash, all formulas, extrapolated masses, and extrapolated-quantile count.
+The figure is labelled `Legacy power-law reproduction`.
+
+The workbook formulas were fitted to its cached `average[fb]` chart values
+before the repository NLO k-factor. The mode therefore serves as a legacy
+audit/reproduction. It does not synthesize formulas at missing masses and
+stops at the available 5000 GeV formula. The separately hand-constructed
+legacy 6000 GeV point is not reproduced.
 
 ## Final command
 
@@ -90,6 +147,42 @@ lower compositeness-scale limit.
 
 ## Current repository input
 
+The normalized recovered grid is:
+
+```text
+limit/theory_grid_compositeness_230626_nlo.csv
+```
+
+It is generated from the ignored local workbook `Cross-section_230626.xlsx`,
+sheet `Compositeness scale_230626`, by:
+
+```bash
+python limit/extract_compositeness_theory_grid.py --check
+```
+
+The tracked CSV records the source SHA-256, cached workbook LO average,
+mass-dependent retained NLO k-factor, final `sigma_times_B_fb`, validity of
+`Lambda >= M*`, source cell, and average audit fields. It contains all 149
+recovered rows at 11 masses; 142 rows satisfy `Lambda >= M*`. Six rows are
+flagged because numeric-looking log values were stored as Excel text and were
+excluded from the workbook's cached `AVERAGE`. The cached workbook averages
+are preserved for legacy reproducibility and are not silently recomputed.
+
+To regenerate the tracked CSV after reviewing the workbook and its hash:
+
+```bash
+python limit/extract_compositeness_theory_grid.py --force
+python limit/extract_compositeness_theory_grid.py --check
+```
+
+This recovered grid still does not cover the final 22-mass limit grid. Use it
+with `--allow-partial` for diagnostics; do not interpolate missing masses or
+extrapolate unbracketed Lambda limits.
+
+With the current v5 blind expected limits, full five-quantile bracketing
+converts 10/22 `eeg` masses and 3/22 `mmg` masses. These counts were validated
+with `--allow-partial --validate-only` and confirm that the grid is not final.
+
 `theory_curves_compositeness_scales.tsv` is useful for an audit preview, but it
 does not cover all 22 masses and all required Lambda brackets. Strict mode must
 therefore fail with that table. To inspect only the bracketed subset:
@@ -98,15 +191,18 @@ therefore fail with that table. To inspect only the bracketed subset:
 python limit/draw_compositeness_limits.py \
   --channel eeg \
   --limits-csv limit/AN260710_limit_20260710/tables_v5/eeg/expected_limits_eeg_1718_AN260710_v5.csv \
-  --theory-grid limit/theory_curves_compositeness_scales.tsv \
-  --output-prefix /u/user/yulee/tmp/compositeness_eeg_v5_partial_legacy \
+  --theory-grid limit/theory_grid_compositeness_230626_nlo.csv \
+  --output-prefix /u/user/yulee/tmp/compositeness_eeg_v5_partial_230626 \
   --allow-partial
 ```
 
-Partial plots carry a visible `PARTIAL THEORY COVERAGE` watermark and their
-JSON status is `partial_theory_coverage`. They are diagnostics and must not be
-used as final AN or paper results.
+Partial plots carry a visible `PARTIAL THEORY COVERAGE` watermark. Their JSON
+status is `partial_theory_coverage`, or
+`partial_theory_coverage_with_lambda_below_mstar` when the below-mass display
+mode is enabled. They are diagnostics and must not be used as final AN or
+paper results.
 
-Do not replace missing theory coverage with an implicit `Lambda^-4`
-extrapolation. The legacy points show mass-dependent departures from a pure
-power law, consistent with additional Lambda dependence in `sigma * B`.
+Do not replace missing grid coverage with an implicit `Lambda^-4`
+extrapolation. Use the explicit `legacy-power` audit mode when the recovered
+workbook behavior is required; its exponents are mass dependent and its
+extrapolations remain visible in the output provenance.

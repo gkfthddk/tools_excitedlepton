@@ -305,6 +305,36 @@ The table uses the `Lambda10` benchmark and computes:
 sigma_NLO_fb = sigma_LO_pb * 1000 * kfactor
 ```
 
+For the recovered multiple-Lambda source grid, use:
+
+```bash
+python extract_compositeness_theory_grid.py --check
+```
+
+The tracked normalized output is:
+
+```text
+theory_grid_compositeness_230626_nlo.csv
+```
+
+It preserves the cached LO averages from the ignored local
+`../Cross-section_230626.xlsx` workbook and applies the retained mass-dependent
+NLO k-factor exactly once. The CSV includes source-cell and average-audit
+columns. It contains 149 recovered rows at 11 masses, of which 142 satisfy
+`Lambda >= M*`; it is therefore a partial diagnostic source, not a complete
+22-mass final compositeness grid. See `COMPOSITENESS_LIMITS.md` for plotting
+requirements and provenance details.
+
+For a legacy-style diagnostic that retains bracketed results in the hatched
+`Lambda < M*` region, pass `--include-lambda-below-mass` together with
+`--allow-partial`. The option does not extrapolate or create missing masses.
+
+To reproduce the legacy workbook's power-law conversion at its 11 supported
+masses through 5000 GeV, use `--conversion-mode legacy-power --allow-partial`.
+This explicit audit mode reads `legacy_compositeness_power_fits_230626.csv`,
+records out-of-fit-range quantiles as extrapolations, and labels the plot. It
+does not create 5500 or 6000 GeV points.
+
 The cross-section constants live in:
 
 ```bash
@@ -519,8 +549,53 @@ AN260710_limit_20260710/tables_v5/{eeg,mmg}/
 AN260710_limit_20260710/plots_v5/
 ```
 
-Use these v5 outputs for the final background-decorrelated result. The older
-`tables/` and `plots/` directories are retained only for comparison and audit.
+Use these v5 outputs as the validated background-decorrelated reference until
+the v6 production below is complete. The older `tables/` and `plots/`
+directories are retained only for comparison and audit.
+
+### v6: final bias-validated background family
+
+v6 replaces only the v5 background RooMultiPdf with the final bias-study
+family. It keeps the v5 data, final signal PDF and nuisance dependencies, and
+background normalization. The frozen background configuration is:
+
+- `dimensionless_rawmapped_fixed_endpoint_orthodijet`;
+- Dijet logarithm pivot 7.5 GeV;
+- VV/Atlas endpoint powers fixed to 10;
+- order 2 for Dijet, VV, and Atlas; and
+- continuous background parameters and `pdf_index` decorrelated by
+  year-channel combination.
+
+The workspace builder fits each background family to data and requires valid
+fit/covariance, finite positive central densities, finite domain corners, and
+non-boundary fitted parameters. The card builder keeps the endpoint parameters
+fixed by omitting their `flatParam` declarations. Prepare and validate the full
+v6 workspace and card set with:
+
+```bash
+./prepare_v6_final_limits.sh
+```
+
+Expected outputs are 22 workspaces in each of
+`shape_workspaces_v6/{2017e,2018e,2017m,2018m}`, 264 passing rows in
+`shape_workspaces_v6/background_fit_domain_audit.tsv`, 44 per-year cards per
+channel under `cards_v6/`, and 22 combined cards per channel under
+`combined_v6/`. The script does not submit limit jobs.
+
+A focused 2017e M1000 implementation check has passed all three background
+fits and the workspace validator. This is not the full v6 production. After
+the full preparation passes, generate the expected-limit manifest with:
+
+```bash
+./submit_combine_limits_condor.sh \
+  --input-base AN260710_limit_20260710/combined_v6 \
+  --output-base AN260710_limit_20260710/outputs_v6 \
+  --batch-name llgm_limits_v6 \
+  --dry-run
+```
+
+Submit only after inspecting the 44-job dry-run manifest. Keep v5 outputs
+unchanged for the v5-to-v6 comparison.
 
 To isolate whether the low-mass v4-to-v5 shift comes from the continuous
 background coefficients or from the discrete `pdf_index`, prepare the focused
