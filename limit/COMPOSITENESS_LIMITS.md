@@ -108,10 +108,9 @@ before the repository NLO k-factor. The mode therefore serves as a legacy
 audit/reproduction. It does not synthesize formulas at missing masses. With
 `--include-legacy-manual-6000`, it appends the exact 230719 hardcoded 6000 GeV
 values from `legacy_compositeness_manual_points_230719.csv`. That row records
-`limit_source_mass_GeV = 5000`, has conversion method
-`legacy_manual_hardcoded_230719`, and is drawn with an open median marker. It
-is not interpreted as a conversion of the current 6000 GeV cross-section
-limit. No 5500 GeV point is added.
+`limit_source_mass_GeV = 5000` and has conversion method
+`legacy_manual_hardcoded_230719`. It is not interpreted as a conversion of the
+current 6000 GeV cross-section limit. No 5500 GeV point is added.
 
 ## Final command
 

@@ -872,18 +872,6 @@ def draw_plot(
         label="Median expected",
         zorder=6,
     )
-    manual_rows = [row for row in rows if row.legacy_manual_point]
-    if manual_rows:
-        ax.scatter(
-            [row.mass_GeV for row in manual_rows],
-            [row.lambda_median_TeV for row in manual_rows],
-            s=34,
-            facecolors="white",
-            edgecolors="black",
-            linewidths=1.2,
-            zorder=7,
-            clip_on=False,
-        )
     ax.fill_between(
         [x_min, x_max],
         0,
