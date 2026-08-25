@@ -1,0 +1,6 @@
+# Recovered hardcoded compositeness points from DrawCompositenessScale_noObs.cc.
+# The 230719 comment states that the 6000 GeV point reused the 5000 GeV limit.
+# These are legacy output values, not a recovered 6000 GeV theory grid.
+channel,mass_GeV,limit_source_mass_GeV,lambda_m2s_TeV,lambda_m1s_TeV,lambda_median_TeV,lambda_p1s_TeV,lambda_p2s_TeV,source_label
+eeg,6000,5000,4.42393745317933,3.62164313949727,2.89910799855008,2.2984488075456,1.97063909612061,DrawCompositenessScale_noObs.cc 230719 hardcoded append
+mmg,6000,5000,4.68499231755577,3.83535465783214,3.07018622789807,2.44809655994534,2.08698395100849,DrawCompositenessScale_noObs.cc 230719 hardcoded append

@@ -4,10 +4,12 @@ import unittest
 from pathlib import Path
 
 from limit.draw_compositeness_limits import (
+    LegacyManualPoint,
     LegacyPowerFit,
     LimitRow,
     TheoryPoint,
     ValidationError,
+    append_legacy_manual_point,
     convert_limits,
     convert_limits_legacy_power,
     invert_legacy_power,
@@ -65,6 +67,30 @@ class CompositenessLimitTests(unittest.TestCase):
             rows[0].extrapolated_values(), (True, False, False, False, True)
         )
         self.assertEqual(rows[0].conversion_method, "legacy_power_formula")
+
+    def test_legacy_manual_6000_reuses_declared_5000_limit(self):
+        fits = [
+            LegacyPowerFit(1000.0, 15495.0, -0.252, 0.01, 2.0, 14, "f", "s"),
+            LegacyPowerFit(5000.0, 1449.3, -0.354, 0.01, 2.0, 7, "f", "s"),
+        ]
+        limits = [
+            LimitRow(1000.0, 0.05, 0.1, 0.2, 0.4, 0.8),
+            LimitRow(5000.0, 0.05, 0.1, 0.2, 0.4, 0.8),
+            LimitRow(6000.0, 0.06, 0.12, 0.24, 0.48, 0.96),
+        ]
+        rows, skipped = convert_limits_legacy_power(
+            limits, fits, allow_partial=True
+        )
+        point = LegacyManualPoint(
+            "eeg", 6000.0, 5000.0, 4.4, 3.6, 2.9, 2.3, 2.0, "legacy"
+        )
+        rows, skipped = append_legacy_manual_point(limits, rows, skipped, point)
+        manual = rows[-1]
+        self.assertTrue(manual.legacy_manual_point)
+        self.assertEqual(manual.limit_source_mass_GeV, 5000.0)
+        self.assertEqual(manual.exp_median_fb, 0.2)
+        self.assertEqual(manual.lambda_median_TeV, 2.9)
+        self.assertFalse(any(message.startswith("mass 6000") for message in skipped))
 
     def test_legacy_power_loader_validates_negative_exponent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -185,3 +211,4 @@ class CompositenessLimitTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    append_legacy_manual_point,

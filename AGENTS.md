@@ -313,6 +313,13 @@ legacy power-law reproduction. The coefficient source uses cached workbook
 reproduction, not a replacement theory calculation. Do not synthesize a 5500
 or 6000 GeV fit; the legacy 6000 GeV point was a separate manual prescription.
 
+When that exact historical endpoint is explicitly requested, use
+`--include-legacy-manual-6000` with `--conversion-mode legacy-power`. Its
+tracked source is `limit/legacy_compositeness_manual_points_230719.csv`; the
+output must record that the 6000 GeV row reuses the 5000 GeV cross-section
+limit, and it must not create a 5500 GeV point. Compositeness plots start their
+x-axis at 250 GeV by default.
+
 `limit/draw_compositeness_limits.py --include-lambda-below-mass` may be used
 to retain bracketed results in the hatched `Lambda < M*` region for explicit
 legacy-style diagnostics. It must remain opt-in, must preserve the

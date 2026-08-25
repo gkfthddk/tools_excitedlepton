@@ -34,6 +34,9 @@ LIMIT_COLUMNS = (
 LAMBDA_COLUMNS = tuple(f"lambda_{name[4:]}_TeV" for name in LIMIT_COLUMNS)
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_LEGACY_POWER_FITS = SCRIPT_DIR / "legacy_compositeness_power_fits_230626.csv"
+DEFAULT_LEGACY_MANUAL_POINTS = (
+    SCRIPT_DIR / "legacy_compositeness_manual_points_230719.csv"
+)
 
 
 class ValidationError(ValueError):
@@ -74,6 +77,28 @@ class LegacyPowerFit:
 
 
 @dataclass(frozen=True)
+class LegacyManualPoint:
+    channel: str
+    mass_GeV: float
+    limit_source_mass_GeV: float
+    lambda_m2s_TeV: float
+    lambda_m1s_TeV: float
+    lambda_median_TeV: float
+    lambda_p1s_TeV: float
+    lambda_p2s_TeV: float
+    source_label: str
+
+    def lambda_values(self) -> tuple[float, ...]:
+        return (
+            self.lambda_m2s_TeV,
+            self.lambda_m1s_TeV,
+            self.lambda_median_TeV,
+            self.lambda_p1s_TeV,
+            self.lambda_p2s_TeV,
+        )
+
+
+@dataclass(frozen=True)
 class ConvertedRow:
     mass_GeV: float
     exp_m2s_fb: float
@@ -86,10 +111,10 @@ class ConvertedRow:
     lambda_median_TeV: float
     lambda_p1s_TeV: float
     lambda_p2s_TeV: float
-    theory_lambda_min_TeV: float
-    theory_lambda_max_TeV: float
-    theory_sigma_max_fb: float
-    theory_sigma_min_fb: float
+    theory_lambda_min_TeV: float | None
+    theory_lambda_max_TeV: float | None
+    theory_sigma_max_fb: float | None
+    theory_sigma_min_fb: float | None
     lambda_median_below_mstar: bool
     lambda_band_enters_below_mstar: bool
     conversion_method: str
@@ -98,6 +123,8 @@ class ConvertedRow:
     lambda_median_extrapolated: bool
     lambda_p1s_extrapolated: bool
     lambda_p2s_extrapolated: bool
+    limit_source_mass_GeV: float
+    legacy_manual_point: bool
 
     def lambda_values(self) -> tuple[float, ...]:
         return (
@@ -337,6 +364,62 @@ def load_legacy_power_fits(path: Path) -> list[LegacyPowerFit]:
     return sorted(fits, key=lambda fit: fit.mass_GeV)
 
 
+def load_legacy_manual_point(path: Path, channel: str) -> LegacyManualPoint:
+    """Load one explicitly hardcoded legacy compositeness point."""
+
+    with path.open(newline="") as handle:
+        reader = csv.DictReader(line for line in handle if not line.lstrip().startswith("#"))
+        required = {
+            "channel",
+            "mass_GeV",
+            "limit_source_mass_GeV",
+            *LAMBDA_COLUMNS,
+            "source_label",
+        }
+        missing = sorted(required - set(reader.fieldnames or ()))
+        if missing:
+            raise ValidationError(
+                f"{path}: missing legacy manual-point columns: {', '.join(missing)}"
+            )
+        matches = []
+        for line_number, raw in enumerate(reader, start=2):
+            if raw["channel"] != channel:
+                continue
+            values = tuple(
+                finite_positive(raw[name], context=f"{path}:{line_number}:{name}")
+                for name in LAMBDA_COLUMNS
+            )
+            if any(left < right for left, right in zip(values, values[1:])):
+                raise ValidationError(
+                    f"{path}:{line_number}: manual Lambda quantiles must satisfy "
+                    "m2s >= m1s >= median >= p1s >= p2s"
+                )
+            matches.append(
+                LegacyManualPoint(
+                    channel=channel,
+                    mass_GeV=finite_positive(
+                        raw["mass_GeV"], context=f"{path}:{line_number}:mass_GeV"
+                    ),
+                    limit_source_mass_GeV=finite_positive(
+                        raw["limit_source_mass_GeV"],
+                        context=f"{path}:{line_number}:limit_source_mass_GeV",
+                    ),
+                    lambda_m2s_TeV=values[0],
+                    lambda_m1s_TeV=values[1],
+                    lambda_median_TeV=values[2],
+                    lambda_p1s_TeV=values[3],
+                    lambda_p2s_TeV=values[4],
+                    source_label=raw["source_label"],
+                )
+            )
+    if len(matches) != 1:
+        raise ValidationError(
+            f"{path}: expected exactly one manual point for channel {channel}, "
+            f"found {len(matches)}"
+        )
+    return matches[0]
+
+
 def group_theory_points(points: Iterable[TheoryPoint]) -> dict[float, list[TheoryPoint]]:
     grouped: dict[float, list[TheoryPoint]] = {}
     for point in points:
@@ -474,6 +557,8 @@ def convert_limits(
                     False,
                     False,
                     False,
+                    row.mass_GeV,
+                    False,
                 )
             )
         except ValidationError as exc:
@@ -538,6 +623,8 @@ def convert_limits_legacy_power(
                 lambdas[-1] < validity_floor * (1.0 - 1e-10),
                 "legacy_power_formula",
                 *extrapolated,
+                row.mass_GeV,
+                False,
             )
         )
     if len(converted) < 2:
@@ -545,6 +632,60 @@ def convert_limits_legacy_power(
             f"only {len(converted)} mass point(s) have legacy power formulas; need at least two"
         )
     return converted, skipped
+
+
+def append_legacy_manual_point(
+    limits: Sequence[LimitRow],
+    rows: Sequence[ConvertedRow],
+    skipped: Sequence[str],
+    point: LegacyManualPoint,
+) -> tuple[list[ConvertedRow], list[str]]:
+    """Append the recovered 230719 manual point using its declared source mass."""
+
+    if any(math.isclose(row.mass_GeV, point.mass_GeV) for row in rows):
+        raise ValidationError(
+            f"mass {point.mass_GeV:g} GeV is already converted; refusing manual override"
+        )
+    source = next(
+        (
+            row
+            for row in limits
+            if math.isclose(row.mass_GeV, point.limit_source_mass_GeV)
+        ),
+        None,
+    )
+    if source is None:
+        raise ValidationError(
+            f"manual mass {point.mass_GeV:g} GeV requires limit source mass "
+            f"{point.limit_source_mass_GeV:g} GeV"
+        )
+    lambdas = point.lambda_values()
+    validity_floor = point.mass_GeV / 1000.0
+    manual_row = ConvertedRow(
+        point.mass_GeV,
+        *source.values(),
+        *lambdas,
+        None,
+        None,
+        None,
+        None,
+        lambdas[2] < validity_floor * (1.0 - 1e-10),
+        lambdas[-1] < validity_floor * (1.0 - 1e-10),
+        "legacy_manual_hardcoded_230719",
+        False,
+        False,
+        False,
+        False,
+        False,
+        point.limit_source_mass_GeV,
+        True,
+    )
+    retained_skips = [
+        message
+        for message in skipped
+        if not message.startswith(f"mass {point.mass_GeV:g} GeV:")
+    ]
+    return sorted([*rows, manual_row], key=lambda row: row.mass_GeV), retained_skips
 
 
 def write_conversion_csv(rows: Sequence[ConvertedRow], path: Path) -> None:
@@ -573,9 +714,12 @@ def write_metadata(
     theory_path: Path | None,
     legacy_power_path: Path | None,
     legacy_fits: Sequence[LegacyPowerFit],
+    legacy_manual_path: Path | None,
+    legacy_manual_point: LegacyManualPoint | None,
     rows: Sequence[ConvertedRow],
     total_limit_rows: int,
     skipped: Sequence[str],
+    x_max: float,
 ) -> None:
     below_mstar_masses = [
         row.mass_GeV for row in rows if row.lambda_band_enters_below_mstar
@@ -598,6 +742,8 @@ def write_metadata(
         validity = "legacy power formulas retained across Lambda = M* boundary"
         interpolation = None
         extrapolation = bool(extrapolated_quantile_count)
+        if legacy_manual_point:
+            status += "_with_manual_6000"
     elif args.include_lambda_below_mass:
         status = (
             "partial_theory_coverage_with_lambda_below_mstar"
@@ -640,11 +786,22 @@ def write_metadata(
             if legacy_power_path
             else None
         ),
-        "legacy_manual_6000_included": False,
+        "legacy_manual_6000_included": legacy_manual_point is not None,
+        "legacy_manual_point_input": (
+            str(legacy_manual_path) if legacy_manual_path else None
+        ),
+        "legacy_manual_point_input_sha256": (
+            sha256(legacy_manual_path) if legacy_manual_path else None
+        ),
+        "legacy_manual_point": (
+            asdict(legacy_manual_point) if legacy_manual_point else None
+        ),
         "legacy_power_formulas": [asdict(fit) for fit in legacy_fits],
         "limit_mass_count": total_limit_rows,
         "plotted_mass_count": len(rows),
         "plotted_masses_GeV": [row.mass_GeV for row in rows],
+        "x_axis_min_GeV": args.x_min,
+        "x_axis_max_GeV": x_max,
         "skipped": list(skipped),
         "cms_extra_text": args.cms_extra_text,
         "luminosity_label": args.luminosity_label,
@@ -660,8 +817,10 @@ def draw_plot(
     output_prefix: Path,
     partial: bool,
     conversion_mode: str,
+    legacy_manual_included: bool,
     cms_extra_text: str,
     luminosity_label: str,
+    x_min: float,
     x_max: float,
     plot_title: str,
     y_max: float | None,
@@ -713,10 +872,22 @@ def draw_plot(
         label="Median expected",
         zorder=6,
     )
+    manual_rows = [row for row in rows if row.legacy_manual_point]
+    if manual_rows:
+        ax.scatter(
+            [row.mass_GeV for row in manual_rows],
+            [row.lambda_median_TeV for row in manual_rows],
+            s=34,
+            facecolors="white",
+            edgecolors="black",
+            linewidths=1.2,
+            zorder=7,
+            clip_on=False,
+        )
     ax.fill_between(
-        [0.0, x_max],
+        [x_min, x_max],
         0,
-        [0.0, x_max / 1000.0],
+        [x_min / 1000.0, x_max / 1000.0],
         facecolor="none",
         edgecolor="#9a9a9a",
         linewidth=0.5,
@@ -724,8 +895,8 @@ def draw_plot(
         zorder=4,
     )
     ax.plot(
-        [0.0, x_max],
-        [0.0, x_max / 1000.0],
+        [x_min, x_max],
+        [x_min / 1000.0, x_max / 1000.0],
         color="#707070",
         linewidth=0.8,
         zorder=5,
@@ -734,7 +905,13 @@ def draw_plot(
     lepton = "e" if channel == "eeg" else r"\mu"
     ax.set_xlabel(rf"$M_{{{lepton}^{{\star}}}}$ (GeV)", fontsize=20)
     ax.set_ylabel(r"$\Lambda$ (TeV)", fontsize=20)
-    ax.set_xlim(0, x_max)
+    ax.set_xlim(x_min, x_max)
+    major_ticks = [x_min] + [
+        float(value)
+        for value in range(1000, int(x_max) + 1, 1000)
+        if not math.isclose(float(value), x_min)
+    ]
+    ax.set_xticks(major_ticks)
     auto_y_max = max(band95_high) * 1.16
     ax.set_ylim(0, y_max if y_max is not None else auto_y_max)
     ax.grid(False)
@@ -784,10 +961,15 @@ def draw_plot(
             alpha=0.82,
         )
     if conversion_mode == "legacy-power":
+        reproduction_label = (
+            "Legacy power-law + manual 6000 reproduction"
+            if legacy_manual_included
+            else "Legacy power-law reproduction"
+        )
         ax.text(
             0.98,
-            0.30,
-            "Legacy power-law reproduction",
+            0.39,
+            reproduction_label,
             transform=ax.transAxes,
             ha="right",
             fontsize=10.5,
@@ -808,7 +990,7 @@ def draw_plot(
     )
     ax.text(
         0.98,
-        0.26 if conversion_mode == "legacy-power" else 0.025,
+        0.35 if conversion_mode == "legacy-power" else 0.025,
         "Blind expected-only",
         transform=ax.transAxes,
         ha="right",
@@ -845,6 +1027,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Audited coefficient table used only by --conversion-mode legacy-power",
     )
     parser.add_argument(
+        "--include-legacy-manual-6000",
+        action="store_true",
+        help=(
+            "Append the hardcoded 230719 6000 GeV point, which reuses the "
+            "5000 GeV cross-section limit"
+        ),
+    )
+    parser.add_argument(
+        "--legacy-manual-points",
+        type=Path,
+        default=DEFAULT_LEGACY_MANUAL_POINTS,
+        help="Audited hardcoded-point table used by --include-legacy-manual-6000",
+    )
+    parser.add_argument(
         "--output-prefix",
         type=Path,
         required=True,
@@ -866,6 +1062,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cms-extra-text", default="Work in progress")
     parser.add_argument("--luminosity-label", default=r"101.2 fb$^{-1}$ (13 TeV)")
     parser.add_argument("--plot-title", default="Expected compositeness-scale limits")
+    parser.add_argument("--x-min", type=float, default=250.0)
     parser.add_argument("--y-max", type=float)
     parser.add_argument("--dpi", type=int, default=240)
     parser.add_argument(
@@ -888,6 +1085,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--y-max must be finite and positive")
     if args.dpi <= 0:
         parser.error("--dpi must be positive")
+    if not math.isfinite(args.x_min) or args.x_min < 0:
+        parser.error("--x-min must be finite and non-negative")
     if args.conversion_mode == "grid" and args.theory_grid is None:
         parser.error("--theory-grid is required with --conversion-mode grid")
     if args.conversion_mode == "legacy-power" and args.include_lambda_below_mass:
@@ -895,6 +1094,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "--include-lambda-below-mass is a grid-mode option; legacy-power always "
             "retains converted values across Lambda = M*"
         )
+    if args.include_legacy_manual_6000 and args.conversion_mode != "legacy-power":
+        parser.error("--include-legacy-manual-6000 requires --conversion-mode legacy-power")
     suffixes = [".csv", ".json"] if args.validate_only else [".csv", ".json", ".pdf", ".png"]
     planned_outputs = [args.output_prefix.with_suffix(suffix) for suffix in suffixes]
     existing_outputs = [path for path in planned_outputs if path.exists()]
@@ -910,6 +1111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.legacy_power_fits if args.conversion_mode == "legacy-power" else None
         )
         legacy_fits: list[LegacyPowerFit] = []
+        legacy_manual_path: Path | None = None
+        legacy_manual_point: LegacyManualPoint | None = None
         if args.conversion_mode == "grid":
             theory = load_theory_points(args.theory_grid)
             converted, skipped = convert_limits(
@@ -925,6 +1128,19 @@ def main(argv: Sequence[str] | None = None) -> int:
                 legacy_fits,
                 allow_partial=args.allow_partial,
             )
+            if args.include_legacy_manual_6000:
+                legacy_manual_path = args.legacy_manual_points
+                legacy_manual_point = load_legacy_manual_point(
+                    legacy_manual_path, args.channel
+                )
+                converted, skipped = append_legacy_manual_point(
+                    limits, converted, skipped, legacy_manual_point
+                )
+        x_max = max(row.mass_GeV for row in limits)
+        if args.x_min >= x_max:
+            raise ValidationError(
+                f"--x-min ({args.x_min:g}) must be below x-axis maximum ({x_max:g})"
+            )
     except (OSError, ValidationError) as exc:
         parser.error(str(exc))
 
@@ -938,9 +1154,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         theory_path=theory_path,
         legacy_power_path=legacy_power_path,
         legacy_fits=legacy_fits,
+        legacy_manual_path=legacy_manual_path,
+        legacy_manual_point=legacy_manual_point,
         rows=converted,
         total_limit_rows=len(limits),
         skipped=skipped,
+        x_max=x_max,
     )
     outputs = [csv_path, json_path]
     if not args.validate_only:
@@ -951,9 +1170,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 output_prefix=args.output_prefix,
                 partial=bool(skipped) and args.conversion_mode == "grid",
                 conversion_mode=args.conversion_mode,
+                legacy_manual_included=legacy_manual_point is not None,
                 cms_extra_text=args.cms_extra_text,
                 luminosity_label=args.luminosity_label,
-                x_max=max(row.mass_GeV for row in limits),
+                x_min=args.x_min,
+                x_max=x_max,
                 plot_title=args.plot_title,
                 y_max=args.y_max,
                 dpi=args.dpi,

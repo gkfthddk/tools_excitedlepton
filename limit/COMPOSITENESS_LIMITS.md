@@ -90,6 +90,7 @@ python limit/draw_compositeness_limits.py \
   --channel eeg \
   --limits-csv limit/AN260710_limit_20260710/tables/eeg/expected_limits_eeg_1718_AN260710.csv \
   --conversion-mode legacy-power \
+  --include-legacy-manual-6000 \
   --allow-partial \
   --output-prefix limit/AN260710_limit_20260710/plots/compositeness_eeg_v4_legacy_power_230626
 ```
@@ -98,13 +99,19 @@ This mode evaluates the legacy formulas outside their original cross-section
 fit ranges, matching the legacy procedure. The output CSV marks each affected
 quantile with an `*_extrapolated` column. The JSON records the coefficient
 table hash, all formulas, extrapolated masses, and extrapolated-quantile count.
-The figure is labelled `Legacy power-law reproduction`.
+The figure is labelled `Legacy power-law + manual 6000 reproduction`. Its
+x-axis starts at 250 GeV by default; override this only with an explicit
+`--x-min` value.
 
 The workbook formulas were fitted to its cached `average[fb]` chart values
 before the repository NLO k-factor. The mode therefore serves as a legacy
-audit/reproduction. It does not synthesize formulas at missing masses and
-stops at the available 5000 GeV formula. The separately hand-constructed
-legacy 6000 GeV point is not reproduced.
+audit/reproduction. It does not synthesize formulas at missing masses. With
+`--include-legacy-manual-6000`, it appends the exact 230719 hardcoded 6000 GeV
+values from `legacy_compositeness_manual_points_230719.csv`. That row records
+`limit_source_mass_GeV = 5000`, has conversion method
+`legacy_manual_hardcoded_230719`, and is drawn with an open median marker. It
+is not interpreted as a conversion of the current 6000 GeV cross-section
+limit. No 5500 GeV point is added.
 
 ## Final command
 

@@ -335,6 +335,12 @@ This explicit audit mode reads `legacy_compositeness_power_fits_230626.csv`,
 records out-of-fit-range quantiles as extrapolations, and labels the plot. It
 does not create 5500 or 6000 GeV points.
 
+Add the exact legacy 230719 hardcoded 6000 GeV endpoint with
+`--include-legacy-manual-6000`. The point is read from
+`legacy_compositeness_manual_points_230719.csv`, explicitly records that its
+cross-section-limit source mass is 5000 GeV, and does not add a 5500 GeV point.
+Compositeness plots start the x-axis at 250 GeV by default.
+
 The cross-section constants live in:
 
 ```bash
