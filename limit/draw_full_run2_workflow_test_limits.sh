@@ -30,7 +30,8 @@ python3 limit/draw_limits.py \
   --title-size 14 \
   --cms-extra-text "Work in progress" \
   --include-theory \
-  --theory-table limit/theory_xsec_lambda10.tsv \
+  --theory-table limit/theory_curves_compositeness_scales.tsv \
+  --theory-y-column sigma_times_B_fb \
   --x-min 250 \
   --x-max 6000 \
   --y-min 1e-3 \

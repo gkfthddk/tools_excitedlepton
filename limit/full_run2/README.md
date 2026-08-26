@@ -208,6 +208,13 @@ The plot title identifies `137.1 fb^-1` through 5000 GeV and `101.2 fb^-1` at
 5500/6000 GeV. Keep `CMS Work in progress`; this provisional combination is
 not a validated physics result.
 
+The cross-section plot overlays the four tracked legacy NLO theory curves from
+`limit/theory_curves_compositeness_scales.tsv`: `Lambda=M*`, 10 TeV, 15 TeV,
+and 25 TeV. Their legacy gray, red, magenta, and blue colors are preserved, and
+the equal-mass legend is rendered with the channel-specific excited-lepton
+symbol. The table already contains the legacy k-factor-applied cross sections;
+do not apply another k-factor when plotting it.
+
 Generate the matching legacy-style compositeness-scale plots with:
 
 ```bash

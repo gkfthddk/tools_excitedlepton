@@ -4,6 +4,7 @@ from limit.draw_limits import (
     build_source_segments,
     merge_limit_records,
     parse_required_masses,
+    theory_curve_label,
     validate_expected_pairs,
 )
 
@@ -52,6 +53,16 @@ class MixedLimitSourceTests(unittest.TestCase):
         self.assertEqual(build_source_segments(masses, sources), [(0, 1), (1, 3)])
         self.assertEqual(
             build_source_segments(masses, sources, connect_sources=True), [(0, 3)]
+        )
+
+    def test_legacy_theory_labels_include_channel_specific_equal_mass_curve(self):
+        self.assertEqual(
+            theory_curve_label("LambdaEqMass", r"e^{\star}"),
+            r"Theory ($\Lambda=M_{e^{\star}}$, NLO)",
+        )
+        self.assertEqual(
+            theory_curve_label("Lambda25", r"e^{\star}"),
+            r"Theory ($\Lambda=25$ TeV, NLO)",
         )
 
 

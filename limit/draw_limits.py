@@ -180,12 +180,15 @@ def load_theory_table(path, y_column):
     return groups
 
 
-def theory_curve_label(curve):
+def theory_curve_label(curve, lep_label=None):
     labels = {
         "Lambda10": r"Theory ($\Lambda=10$ TeV, NLO)",
         "Lambda15": r"Theory ($\Lambda=15$ TeV, NLO)",
         "Lambda25": r"Theory ($\Lambda=25$ TeV, NLO)",
     }
+    if curve == "LambdaEqMass":
+        lepton = lep_label or r"\ell^{\star}"
+        return rf"Theory ($\Lambda=M_{{{lepton}}}$, NLO)"
     return labels.get(curve, f"Theory ({curve})")
 
 
@@ -845,19 +848,28 @@ def main():
         if args.include_theory:
             if args.theory_table:
                 theory_groups = load_theory_table(args.theory_table, args.theory_y_column)
-                colors = ["red", "magenta", "blue", "#7f7f7f", "#17becf", "#9467bd"]
+                legacy_colors = {
+                    "LambdaEqMass": "#7f7f7f",
+                    "Lambda10": "red",
+                    "Lambda15": "magenta",
+                    "Lambda25": "blue",
+                }
+                fallback_colors = ["#17becf", "#9467bd", "#8c564b", "#e377c2"]
                 for idx, (curve, values) in enumerate(theory_groups.items()):
+                    label = theory_curve_label(curve, lep_label)
                     theory_lines.append(
                         ax.plot(
                             values["mass"],
                             values["xsec"],
-                            color=colors[idx % len(colors)],
+                            color=legacy_colors.get(
+                                curve, fallback_colors[idx % len(fallback_colors)]
+                            ),
                             linestyle="-.",
                             linewidth=args.lw_theory,
-                            label=theory_curve_label(curve),
+                            label=label,
                         )[0]
                     )
-                    theory_labels.append(theory_curve_label(curve))
+                    theory_labels.append(label)
             elif args.theory_set == "230621":
                 tadd6, t101525, xsecsml, xsecs10, xsecs15, xsecs25 = theory_curves_230621()
                 theory_lines.append(
