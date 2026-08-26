@@ -372,15 +372,34 @@ before labeling it complete.
 
 ## 2016 Scope
 
-The current AN and limit production cover 2017+2018 data only, with
-`101.2 fb^-1`. A published 2016 counting result exists, but its authoritative
-statistical inputs are not available in the current workspace. Do not append a
-2016 card blindly. First recover and validate the published 2016 datacard or
-equivalent statistical model, then define the cross-year nuisance correlations
-and check compatibility with the 2017+2018 shape model. If those authoritative
-inputs are recovered, this is a statistical-combination task rather than a
-reason to redo the published 2016 analysis; it is still not just an unchecked
+The current AN and validated limit production cover 2017+2018 data only, with
+`101.2 fb^-1`. Recovered 2016 counting cards exist externally through 5000 GeV,
+but remain recovery inputs until their authoritative provenance and statistical
+content are fully validated. Do not append a 2016 card blindly. First validate
+the published 2016 datacard or equivalent statistical model, define every
+cross-year nuisance correlation, and check compatibility with the 2017+2018
+shape model. This is a statistical-combination task rather than a reason to
+redo the published 2016 analysis; it is still not just an unchecked
 `combineCards.py` invocation.
+
+For the 2016+2017+2018 luminosity treatment, use the analysis-team-provided CMS
+luminosity Twiki three-parameter recommendation exactly:
+
+```text
+lumi_13TeV_1516_I      2016=1.0118  2017=-       2018=-
+lumi_13TeV_151617_I    2016=1.0004  2017=1.0055  2018=-
+lumi_13TeV_15161718_I  2016=1.0035  2017=1.0061  2018=1.0084
+```
+
+The `15` embedded in these Twiki nuisance names does not add 2015 data to this
+analysis and can be ignored when defining the dataset scope. Retain the names
+for provenance: in this combination the `1516` component acts on 2016 only,
+`151617` acts on 2016 and 2017, and `15161718` acts on all three included years.
+Replace the legacy 2016 `lumi 1.025` row and the v5 `lumi_2017`, `lumi_2018`,
+and `lumi_cor1718` rows with these components; never add the components on top
+of the old luminosity terms. `limit/prepare_full_run2_combination.py` performs
+this replacement and must fail on missing, changed, duplicate, or additional
+luminosity rows.
 
 ## External Reviews And Documentation
 

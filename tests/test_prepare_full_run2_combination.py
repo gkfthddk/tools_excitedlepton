@@ -13,6 +13,7 @@ from limit.prepare_full_run2_combination import (
     build_nuisance_edits,
     load_manifest,
     parse_nuisances,
+    rewrite_luminosity_nuisances,
     validate_coverage,
 )
 
@@ -186,6 +187,61 @@ class FullRun2PreparationTests(unittest.TestCase):
     def test_kmax_is_made_edit_safe(self):
         output = _replace_kmax_with_wildcard("imax 1\nkmax 12 number of nuisances\n")
         self.assertIn("kmax * number of nuisances", output)
+
+    def test_2016_luminosity_is_replaced_by_exact_twiki_components(self):
+        card = (
+            "kmax 14\n"
+            "lumi lnN 1.025 1.025 -\n"
+            "pu lnN 1.010 1.010 -\n"
+        )
+        output = rewrite_luminosity_nuisances(card, "2016", "2016-card")
+        self.assertNotIn("lumi lnN 1.025", output)
+        self.assertIn("lumi_13TeV_1516_I", output)
+        self.assertIn("1.0118  1.0118  -", output)
+        self.assertIn("lumi_13TeV_151617_I", output)
+        self.assertIn("1.0004  1.0004  -", output)
+        self.assertIn("lumi_13TeV_15161718_I", output)
+        self.assertIn("1.0035  1.0035  -", output)
+        self.assertIn("pu lnN", output)
+
+    def test_1718_luminosity_is_replaced_by_exact_twiki_components(self):
+        card = (
+            "lumi_2017 lnN 1.0222 - - -\n"
+            "lumi_2018 lnN - - 1.0249 -\n"
+            "pdf_2017 lnN 1.019 - - -\n"
+            "lumi_cor1718 lnN 1.006 - 1.002 -\n"
+        )
+        output = rewrite_luminosity_nuisances(card, "1718", "1718-card")
+        self.assertNotIn("lumi_2017", output)
+        self.assertNotIn("lumi_2018", output)
+        self.assertNotIn("lumi_cor1718", output)
+        self.assertIn("lumi_13TeV_151617_I", output)
+        self.assertIn("1.0055  -  -  -", output)
+        self.assertIn("lumi_13TeV_15161718_I", output)
+        self.assertIn("1.0061  -  1.0084  -", output)
+        self.assertIn("pdf_2017 lnN", output)
+
+    def test_luminosity_replacement_rejects_unexpected_source_values(self):
+        with self.assertRaisesRegex(ValidationError, "refusing to apply"):
+            rewrite_luminosity_nuisances(
+                "lumi lnN 1.024 1.024 -\n", "2016", "2016-card"
+            )
+
+    def test_luminosity_replacement_rejects_missing_source_row(self):
+        card = (
+            "lumi_2017 lnN 1.0222 - - -\n"
+            "lumi_2018 lnN - - 1.0249 -\n"
+        )
+        with self.assertRaisesRegex(ValidationError, "missing expected"):
+            rewrite_luminosity_nuisances(card, "1718", "1718-card")
+
+    def test_luminosity_replacement_rejects_an_extra_lumi_row(self):
+        card = (
+            "lumi lnN 1.025 1.025 -\n"
+            "lumi_extra lnN 1.01 1.01 -\n"
+        )
+        with self.assertRaisesRegex(ValidationError, "risk double counting"):
+            rewrite_luminosity_nuisances(card, "2016", "2016-card")
 
 
 if __name__ == "__main__":

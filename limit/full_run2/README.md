@@ -24,8 +24,9 @@ nuisances at every mass to be combined.
 3. Classify every 2016 nuisance in the policy TSV as `correlated`, a
    same-name `uncorrelated` collision, or an explicitly 2016-only `independent`
    source. Missing classifications are rejected.
-4. Extend the official luminosity-component split to 2016. Do not correlate a
-   full 2016 luminosity uncertainty with `lumi_cor1718` by name alone.
+4. Apply the reviewed three-parameter luminosity split below. The preparation
+   tool requires and replaces the existing luminosity rows; it does not add
+   the new terms on top of the old totals.
 5. Confirm process definitions, signal cross-section convention, branching
    fraction, mass points, and the treatment of the counting model versus the
    unbinned 2017+2018 shape model.
@@ -88,6 +89,23 @@ the current v5 `egm_scale_<year>` and `muo_scale_<year>` nuisances are
 parametric signal-shape mean shifts. Do not correlate them merely because the
 names are similar. The legacy `lumi_cor161718` line is not an approved policy
 and must not be copied.
+
+### Luminosity correlation policy
+
+Use the CMS luminosity Twiki recommendation supplied by the analysis team:
+
+| nuisance | 2016 | 2017 | 2018 |
+|---|---:|---:|---:|
+| `lumi_13TeV_1516_I` | 1.0118 | - | - |
+| `lumi_13TeV_151617_I` | 1.0004 | 1.0055 | - |
+| `lumi_13TeV_15161718_I` | 1.0035 | 1.0061 | 1.0084 |
+
+The three rows are independent nuisance parameters. Their quadrature totals
+are approximately 1.231% for 2016, 0.821% for 2017, and 0.840% for 2018. The
+preparer replaces `lumi` in the recovered 2016 card and replaces `lumi_2017`,
+`lumi_2018`, and `lumi_cor1718` in the v5 card. It rejects missing rows or
+values that differ from the reviewed inputs. Luminosity must therefore not be
+listed again in the ordinary correlation-policy TSV.
 
 ### 3. Prepare reviewed cards
 

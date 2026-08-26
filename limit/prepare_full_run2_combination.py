@@ -30,6 +30,28 @@ NUISANCE_TYPES = {
     "discrete", "rateParam", "extArg", "constr", "trG", "unif", "dFD", "dFD2",
 }
 
+LUMINOSITY_POLICY_NAME = "twiki-3param-2016-2018"
+LUMINOSITY_POLICY_SOURCE = "CMS luminosity Twiki recommendation supplied by the analysis team"
+LUMINOSITY_SOURCE_ROWS = {
+    "2016": {"lumi": ("1.025", "1.025", "-")},
+    "1718": {
+        "lumi_2017": ("1.0222", "-", "-", "-"),
+        "lumi_2018": ("-", "-", "1.0249", "-"),
+        "lumi_cor1718": ("1.006", "-", "1.002", "-"),
+    },
+}
+LUMINOSITY_REPLACEMENT_ROWS = {
+    "2016": (
+        ("lumi_13TeV_1516_I", ("1.0118", "1.0118", "-")),
+        ("lumi_13TeV_151617_I", ("1.0004", "1.0004", "-")),
+        ("lumi_13TeV_15161718_I", ("1.0035", "1.0035", "-")),
+    ),
+    "1718": (
+        ("lumi_13TeV_151617_I", ("1.0055", "-", "-", "-")),
+        ("lumi_13TeV_15161718_I", ("1.0061", "-", "1.0084", "-")),
+    ),
+}
+
 
 class ValidationError(RuntimeError):
     """Raised when an input is unsafe to combine."""
@@ -261,6 +283,59 @@ def parse_nuisances(path: Path) -> dict[str, str]:
     return nuisances
 
 
+def rewrite_luminosity_nuisances(card_text: str, era: str, source: str = "card") -> str:
+    """Replace legacy luminosity rows with the reviewed three-parameter split."""
+    if era not in LUMINOSITY_SOURCE_ROWS:
+        raise ValueError(f"unsupported luminosity era {era!r}")
+
+    expected = LUMINOSITY_SOURCE_ROWS[era]
+    found: dict[str, tuple[int, tuple[str, ...]]] = {}
+    lines = card_text.splitlines()
+    for index, raw in enumerate(lines):
+        fields = raw.split("#", 1)[0].split()
+        if len(fields) < 2:
+            continue
+        if fields[0].startswith("lumi") and fields[0] not in expected:
+            raise ValidationError(
+                f"{source}: unexpected luminosity nuisance {fields[0]!r}; "
+                "refusing to risk double counting"
+            )
+        if fields[0] not in expected or fields[1] != "lnN":
+            continue
+        name = fields[0]
+        if name in found:
+            raise ValidationError(f"{source}: duplicate luminosity nuisance {name!r}")
+        found[name] = (index, tuple(fields[2:]))
+
+    missing = sorted(set(expected) - set(found))
+    if missing:
+        raise ValidationError(
+            f"{source}: missing expected {era} luminosity nuisance(s): {', '.join(missing)}"
+        )
+    for name, expected_effects in expected.items():
+        actual_effects = found[name][1]
+        if actual_effects != expected_effects:
+            raise ValidationError(
+                f"{source}: {name} effects are {actual_effects}, expected {expected_effects}; "
+                "refusing to apply the Twiki luminosity replacement"
+            )
+
+    first_index = min(index for index, _ in found.values())
+    source_indices = {index for index, _ in found.values()}
+    width = max(len(name) for name, _ in LUMINOSITY_REPLACEMENT_ROWS[era]) + 2
+    replacement = [
+        f"{name:<{width}} lnN  {'  '.join(effects)}"
+        for name, effects in LUMINOSITY_REPLACEMENT_ROWS[era]
+    ]
+    output: list[str] = []
+    for index, line in enumerate(lines):
+        if index == first_index:
+            output.extend(replacement)
+        if index not in source_indices:
+            output.append(line)
+    return "\n".join(output) + ("\n" if card_text.endswith("\n") else "")
+
+
 def discover_1718_cards(base: Path) -> dict[tuple[str, int], Path]:
     cards: dict[tuple[str, int], Path] = {}
     for channel in sorted(CHANNELS):
@@ -371,6 +446,22 @@ def audit_inputs(
         entry = manifest[key]
         nuisances_2016 = parse_nuisances(entry.card_path)
         nuisances_1718 = parse_nuisances(cards_1718[key])
+        rewrite_luminosity_nuisances(
+            entry.card_path.read_text(), "2016", str(entry.card_path)
+        )
+        rewrite_luminosity_nuisances(
+            cards_1718[key].read_text(), "1718", str(cards_1718[key])
+        )
+        nuisances_2016 = {
+            name: kind
+            for name, kind in nuisances_2016.items()
+            if name not in LUMINOSITY_SOURCE_ROWS["2016"]
+        }
+        nuisances_1718 = {
+            name: kind
+            for name, kind in nuisances_1718.items()
+            if name not in LUMINOSITY_SOURCE_ROWS["1718"]
+        }
         edits[key] = build_nuisance_edits(entry.channel, nuisances_2016, nuisances_1718, policy)
     return edits
 
@@ -400,17 +491,36 @@ def prepare_cards(
     staging = Path(tempfile.mkdtemp(prefix=f".{output_dir.name}.", dir=output_dir.parent))
     prepared: list[PreparedCard] = []
     try:
+        normalized_dir = staging / "normalized_inputs"
         for key in sorted(manifest):
             channel, mass = key
             entry = manifest[key]
             target_dir = staging / channel
             target_dir.mkdir(parents=True, exist_ok=True)
             target = target_dir / f"combine_{channel}_{mass}.txt"
+            normalized_channel = normalized_dir / channel
+            normalized_channel.mkdir(parents=True, exist_ok=True)
+            normalized_2016 = normalized_channel / f"run2016_{channel}_{mass}.txt"
+            normalized_1718 = normalized_channel / f"run1718_{channel}_{mass}.txt"
+            normalized_2016.write_text(
+                _replace_kmax_with_wildcard(
+                    rewrite_luminosity_nuisances(
+                        entry.card_path.read_text(), "2016", str(entry.card_path)
+                    )
+                )
+            )
+            normalized_1718.write_text(
+                _replace_kmax_with_wildcard(
+                    rewrite_luminosity_nuisances(
+                        cards_1718[key].read_text(), "1718", str(cards_1718[key])
+                    )
+                )
+            )
             command = [
                 combine_cards,
                 "-S",
-                f"run2016={entry.card_path}",
-                f"run1718={cards_1718[key]}",
+                f"run2016={normalized_2016}",
+                f"run1718={normalized_1718}",
             ]
             result = subprocess.run(command, text=True, capture_output=True, check=False)
             if result.returncode != 0:
@@ -441,6 +551,15 @@ def prepare_cards(
             "correlation_policy_sha256": file_sha256(policy_path),
             "combine_cards_command": combine_cards,
             "mass_grid_mode": mass_grid_mode,
+            "luminosity_policy": {
+                "name": LUMINOSITY_POLICY_NAME,
+                "source": LUMINOSITY_POLICY_SOURCE,
+                "source_rows_replaced": LUMINOSITY_SOURCE_ROWS,
+                "replacement_rows": {
+                    era: {name: effects for name, effects in rows}
+                    for era, rows in LUMINOSITY_REPLACEMENT_ROWS.items()
+                },
+            },
             "cards": [asdict(card) for card in prepared],
         }
         (staging / "PREPARATION_METADATA.json").write_text(
