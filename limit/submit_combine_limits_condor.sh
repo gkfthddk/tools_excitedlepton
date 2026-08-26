@@ -7,6 +7,7 @@ Usage: submit_combine_limits_condor.sh [options]
 
 Options:
   --channel eeg|mmg|all  Channels to submit (default: all)
+  --mass N                Submit only the exact mass N (default: all masses)
   --input-base DIR       Base containing combined_v5/{eeg,mmg}
   --output-base DIR      Base for outputs_v5/{eeg,mmg}
   --batch-name NAME      Condor batch name (default: llgm_limits_v5)
@@ -20,6 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TOOLS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 PRODUCTION_DIR="${SCRIPT_DIR}/AN260710_limit_20260710"
 CHANNEL="all"
+MASS_FILTER=""
 INPUT_BASE="${PRODUCTION_DIR}/combined_v5"
 OUTPUT_BASE="${PRODUCTION_DIR}/outputs_v5"
 BATCH_NAME="llgm_limits_v5"
@@ -30,6 +32,10 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --channel)
       CHANNEL="$2"
+      shift 2
+      ;;
+    --mass)
+      MASS_FILTER="$2"
       shift 2
       ;;
     --input-base)
@@ -73,6 +79,11 @@ case "${CHANNEL}" in
     ;;
 esac
 
+if [[ -n "${MASS_FILTER}" && ! "${MASS_FILTER}" =~ ^[0-9]+$ ]]; then
+  echo "Mass must be an integer: ${MASS_FILTER}" >&2
+  exit 2
+fi
+
 if [[ ! -d "${INPUT_BASE}" ]]; then
   echo "Missing input base directory: ${INPUT_BASE}" >&2
   exit 1
@@ -110,6 +121,9 @@ for channel in "${CHANNELS[@]}"; do
     if [[ ! "${mass}" =~ ^[0-9]+$ ]]; then
       echo "Cannot extract integer mass from ${card}" >&2
       exit 1
+    fi
+    if [[ -n "${MASS_FILTER}" && "${mass}" != "${MASS_FILTER}" ]]; then
+      continue
     fi
     output="${output_dir}/higgsCombineTest.AsymptoticLimits.${channel}${mass}.root"
     if (( SKIP_EXISTING == 1 )) && [[ -s "${output}" ]]; then

@@ -1,0 +1,18 @@
+channel,publication_source,card_nuisance,processes,publication_percent
+eeg,Integrated luminosity,lumi,signal;prompt,2.5
+eeg,Pileup,pu,signal;prompt,1.0
+eeg,Trigger,trig_eeg,signal;prompt,1.0
+eeg,Lepton efficiency,lep_sf_eeg,signal;prompt,2.5
+eeg,Photon efficiency,pho_sf,signal;prompt,1.5
+eeg,e/gamma energy scale and resolution,eg_scale,signal;prompt,2.0
+eeg,PDF and scales (signal),signal_pdf,signal,2.0
+eeg,PDF and scales (prompt),prompt_pdf,prompt,10.0
+mmg,Integrated luminosity,lumi,signal;prompt,2.5
+mmg,Pileup,pu,signal;prompt,1.0
+mmg,Trigger,trig_mmg,signal;prompt,2.0
+mmg,Lepton efficiency,lep_sf_mmg,signal;prompt,2.0
+mmg,Photon efficiency,pho_sf,signal;prompt,1.5
+mmg,e/gamma energy scale and resolution,eg_scale,signal;prompt,2.5
+mmg,Muon momentum scale and resolution,mu_scale,signal;prompt,2.0
+mmg,PDF and scales (signal),signal_pdf,signal,2.0
+mmg,PDF and scales (prompt),prompt_pdf,prompt,10.0

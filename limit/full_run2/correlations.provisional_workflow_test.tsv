@@ -1,0 +1,27 @@
+channel	nuisance_2016	nuisance_1718	relationship	output_name_2016	rationale
+eeg	eg_scale		independent		Provisional workflow test; retain the recovered 2016 yield nuisance independently pending final review.
+eeg	lep_sf_eeg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	lep_sf_mmg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	mu_scale		independent		Provisional workflow test; retain the recovered 2016 yield nuisance independently pending final review.
+eeg	pho_sf		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	prompt_pdf		independent		Provisional workflow test; 2016 counting-background uncertainty.
+eeg	pu		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	signal_pdf		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	stat_fake		independent		Provisional workflow test; 2016 counting-background uncertainty.
+eeg	stat_prompt		independent		Provisional workflow test; 2016 counting-background uncertainty.
+eeg	syst_fake		independent		Provisional workflow test; 2016 counting-background uncertainty.
+eeg	trig_eeg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+eeg	trig_mmg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	eg_scale		independent		Provisional workflow test; retain the recovered 2016 yield nuisance independently pending final review.
+mmg	lep_sf_eeg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	lep_sf_mmg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	mu_scale		independent		Provisional workflow test; retain the recovered 2016 yield nuisance independently pending final review.
+mmg	pho_sf		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	prompt_pdf		independent		Provisional workflow test; 2016 counting-background uncertainty.
+mmg	pu		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	signal_pdf		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	stat_fake		independent		Provisional workflow test; 2016 counting-background uncertainty.
+mmg	stat_prompt		independent		Provisional workflow test; 2016 counting-background uncertainty.
+mmg	syst_fake		independent		Provisional workflow test; 2016 counting-background uncertainty.
+mmg	trig_eeg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.
+mmg	trig_mmg		independent		Provisional workflow test; retain the recovered 2016 nuisance independently pending final review.

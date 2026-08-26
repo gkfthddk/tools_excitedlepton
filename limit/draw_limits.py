@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import argparse
+import csv
+import hashlib
+import json
 import math
 import os
 import re
@@ -28,11 +31,11 @@ def parse_mass(filename):
     return int(m.group(1))
 
 
-def collect_limits(input_dir, pattern, verbose=False):
+def collect_limit_records(input_dir, pattern, verbose=False):
     import glob
 
     files = sorted(glob.glob(os.path.join(input_dir, pattern)))
-    data = {}
+    records = {}
     for path in files:
         if verbose:
             print(f"Reading: {os.path.abspath(path)}")
@@ -43,8 +46,72 @@ def collect_limits(input_dir, pattern, verbose=False):
         if verbose:
             for q, v in pairs:
                 print(f"  quantile={q} limit={v}")
-        data[mass] = pairs
-    return data
+        records[mass] = {
+            "pairs": pairs,
+            "path": os.path.abspath(path),
+        }
+    return records
+
+
+def collect_limits(input_dir, pattern, verbose=False):
+    return {
+        mass: record["pairs"]
+        for mass, record in collect_limit_records(input_dir, pattern, verbose).items()
+    }
+
+
+def merge_limit_records(primary, supplemental, cutoff_mass):
+    """Use the primary source through cutoff and supplemental source above it."""
+    if cutoff_mass <= 0:
+        raise ValueError("supplemental cutoff mass must be positive")
+    merged = {}
+    sources = {}
+    for mass, record in sorted(primary.items()):
+        if mass <= cutoff_mass:
+            merged[mass] = record
+            sources[mass] = "primary"
+    for mass, record in sorted(supplemental.items()):
+        if mass > cutoff_mass:
+            if mass in merged:
+                raise ValueError(f"duplicate merged mass {mass}")
+            merged[mass] = record
+            sources[mass] = "supplemental"
+    return merged, sources
+
+
+def build_source_segments(masses, source_kinds, connect_sources=False):
+    if not masses:
+        return []
+    if connect_sources:
+        return [(0, len(masses))]
+    segments = []
+    start = 0
+    for index in range(1, len(masses)):
+        if source_kinds[masses[index]] != source_kinds[masses[index - 1]]:
+            segments.append((start, index))
+            start = index
+    segments.append((start, len(masses)))
+    return segments
+
+
+def parse_required_masses(value):
+    if not value:
+        return []
+    try:
+        masses = [int(item.strip()) for item in value.split(",") if item.strip()]
+    except ValueError as exc:
+        raise ValueError("--required-masses must be a comma-separated integer list") from exc
+    if not masses or any(mass <= 0 for mass in masses) or len(set(masses)) != len(masses):
+        raise ValueError("--required-masses must contain unique positive integers")
+    return masses
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def to_quantile_map(pairs):
@@ -59,6 +126,27 @@ def get_quantile_value(qmap, target, tol=1e-3):
         if abs(q - target) <= tol:
             return v
     return None
+
+
+EXPECTED_QUANTILES = (0.025, 0.16, 0.5, 0.84, 0.975)
+
+
+def validate_expected_pairs(pairs):
+    qmap = to_quantile_map(pairs)
+    values = [get_quantile_value(qmap, quantile) for quantile in EXPECTED_QUANTILES]
+    missing = [
+        quantile
+        for quantile, value in zip(EXPECTED_QUANTILES, values)
+        if value is None
+    ]
+    if missing:
+        raise ValueError(f"missing expected quantiles {missing}")
+    values = [float(value) for value in values]
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("expected limits are not all finite")
+    if not all(left < right for left, right in zip(values, values[1:])):
+        raise ValueError("expected limits are not strictly ordered")
+    return values
 
 
 def load_theory_table(path, y_column):
@@ -352,6 +440,63 @@ def main():
         help="Directory with mmg higgsCombineTest.AsymptoticLimits.mmg*.root files.",
     )
     parser.add_argument(
+        "--supplemental-input-dir-eeg",
+        default=None,
+        help="Optional eeg ROOT directory used only above --supplemental-above-mass.",
+    )
+    parser.add_argument(
+        "--supplemental-input-dir-mmg",
+        default=None,
+        help="Optional mmg ROOT directory used only above --supplemental-above-mass.",
+    )
+    parser.add_argument(
+        "--supplemental-above-mass",
+        type=float,
+        default=None,
+        help=(
+            "Use the primary input at or below this mass and the supplemental "
+            "input above it; plot segments are not connected across the transition."
+        ),
+    )
+    parser.add_argument(
+        "--required-masses",
+        default=None,
+        help="Comma-separated masses that must have all five expected quantiles.",
+    )
+    parser.add_argument(
+        "--primary-source-label",
+        default="primary",
+        help="Dataset/source label recorded for primary mass points.",
+    )
+    parser.add_argument(
+        "--supplemental-source-label",
+        default="supplemental",
+        help="Dataset/source label recorded for supplemental mass points.",
+    )
+    parser.add_argument(
+        "--source-transition-label",
+        default=None,
+        help="Optional annotation placed between the primary and supplemental segments.",
+    )
+    parser.add_argument(
+        "--connect-source-segments",
+        action="store_true",
+        help=(
+            "Connect bands and curves across a primary/supplemental dataset transition. "
+            "The transition marker and provenance remain enabled."
+        ),
+    )
+    parser.add_argument(
+        "--provenance-output",
+        default=None,
+        help="Optional JSON recording each plotted mass, source ROOT file, and quantiles.",
+    )
+    parser.add_argument(
+        "--limits-csv-output-dir",
+        default=None,
+        help="Optional directory for one mixed expected-limit CSV per channel.",
+    )
+    parser.add_argument(
         "--pattern",
         default=None,
         help="Optional filename pattern override. Defaults to the selected channel pattern.",
@@ -459,12 +604,33 @@ def main():
     )
     args = parser.parse_args()
 
+    try:
+        required_masses = parse_required_masses(args.required_masses)
+    except ValueError as exc:
+        parser.error(str(exc))
+    supplemental_dirs = {
+        "eeg": args.supplemental_input_dir_eeg,
+        "mmg": args.supplemental_input_dir_mmg,
+    }
+    if any(supplemental_dirs.values()) and args.supplemental_above_mass is None:
+        parser.error("supplemental inputs require --supplemental-above-mass")
+    if args.supplemental_above_mass is not None and args.supplemental_above_mass <= 0:
+        parser.error("--supplemental-above-mass must be positive")
+
     if "MPLCONFIGDIR" not in os.environ:
         os.environ["MPLCONFIGDIR"] = f"/tmp/matplotlib-{os.getuid()}"
         os.makedirs(os.environ["MPLCONFIGDIR"], exist_ok=True)
 
     import matplotlib.pyplot as plt
     import mplhep as hep  # type: ignore
+
+    provenance = {
+        "mode": "primary_plus_supplemental" if args.supplemental_above_mass else "primary",
+        "supplemental_above_mass_GeV": args.supplemental_above_mass,
+        "connect_source_segments": args.connect_source_segments,
+        "required_masses_GeV": required_masses,
+        "channels": {},
+    }
 
     def draw_channel(channel):
         lep_label = r"\mu^{\star}" if channel == "mmg" else r"e^{\star}"
@@ -475,37 +641,66 @@ def main():
             input_dir = args.input_dir_mmg
         else:
             input_dir = args.input_dir
-        data = collect_limits(input_dir, pattern, verbose=args.verbose)
+        primary_records = collect_limit_records(input_dir, pattern, verbose=args.verbose)
+        supplemental_dir = supplemental_dirs.get(channel)
+        if args.supplemental_above_mass is not None:
+            if not supplemental_dir:
+                raise ValueError(
+                    f"{channel}: supplemental mode requires --supplemental-input-dir-{channel}"
+                )
+            supplemental_records = collect_limit_records(
+                supplemental_dir, pattern, verbose=args.verbose
+            )
+            records, source_kinds = merge_limit_records(
+                primary_records, supplemental_records, args.supplemental_above_mass
+            )
+        else:
+            records = primary_records
+            source_kinds = {mass: "primary" for mass in records}
+        data = {mass: record["pairs"] for mass, record in records.items()}
         if not data:
-            print(f"No combine ROOT files found for {channel}.", file=sys.stderr)
+            message = f"No combine ROOT files found for {channel}."
+            if required_masses or args.supplemental_above_mass is not None:
+                raise ValueError(message)
+            print(message, file=sys.stderr)
             return
 
         masses = sorted(data.keys())
-        expected_quantiles = [0.025, 0.16, 0.5, 0.84, 0.975]
+        expected_quantiles = list(EXPECTED_QUANTILES)
         arrays = {q: [] for q in expected_quantiles}
         observed = []
         filtered_masses = []
         for mass in masses:
             qmap = to_quantile_map(data[mass])
-            missing = [
-                q for q in expected_quantiles if get_quantile_value(qmap, q) is None
-            ]
-            if missing:
+            try:
+                expected_values = validate_expected_pairs(data[mass])
+            except ValueError as exc:
+                if required_masses or args.supplemental_above_mass is not None:
+                    raise ValueError(f"{channel} mass {mass}: {exc}") from exc
                 if args.verbose:
                     print(
-                        f"Skipping {channel} mass {mass}: missing quantiles {missing}",
+                        f"Skipping {channel} mass {mass}: {exc}",
                         file=sys.stderr,
                     )
                 continue
             filtered_masses.append(mass)
-            for q in expected_quantiles:
-                arrays[q].append(get_quantile_value(qmap, q))
+            for q, value in zip(expected_quantiles, expected_values):
+                arrays[q].append(value)
             observed.append(get_quantile_value(qmap, -1.0))
 
         masses = filtered_masses
         if not masses:
-            print(f"No complete limit points found for {channel}.", file=sys.stderr)
+            message = f"No complete limit points found for {channel}."
+            if required_masses or args.supplemental_above_mass is not None:
+                raise ValueError(message)
+            print(message, file=sys.stderr)
             return
+        missing_required = sorted(set(required_masses) - set(masses))
+        if missing_required:
+            raise ValueError(
+                f"{channel}: required masses lack complete expected limits: "
+                + ", ".join(map(str, missing_required))
+            )
 
         expected_2p5 = arrays[0.025]
         expected_16 = arrays[0.16]
@@ -513,43 +708,137 @@ def main():
         expected_84 = arrays[0.84]
         expected_97p5 = arrays[0.975]
 
+        points = []
+        for index, mass in enumerate(masses):
+            source_kind = source_kinds[mass]
+            source_label = (
+                args.primary_source_label
+                if source_kind == "primary"
+                else args.supplemental_source_label
+            )
+            root_path = records[mass]["path"]
+            points.append(
+                {
+                    "mass_GeV": mass,
+                    "source_kind": source_kind,
+                    "source_label": source_label,
+                    "root_file": root_path,
+                    "root_sha256": file_sha256(root_path),
+                    "expected": {
+                        "minus2sigma": expected_2p5[index],
+                        "minus1sigma": expected_16[index],
+                        "median": expected_50[index],
+                        "plus1sigma": expected_84[index],
+                        "plus2sigma": expected_97p5[index],
+                    },
+                }
+            )
+        provenance["channels"][channel] = {"points": points}
+        if args.limits_csv_output_dir:
+            csv_dir = os.path.abspath(args.limits_csv_output_dir)
+            os.makedirs(csv_dir, exist_ok=True)
+            csv_path = os.path.join(csv_dir, f"expected_limits_mixed_lumi_{channel}.csv")
+            with open(csv_path, "w", newline="") as handle:
+                fieldnames = [
+                    "mass",
+                    "exp_m2s",
+                    "exp_m1s",
+                    "exp_median",
+                    "exp_p1s",
+                    "exp_p2s",
+                    "source_kind",
+                    "source_label",
+                    "root_file",
+                    "root_sha256",
+                ]
+                writer = csv.DictWriter(handle, fieldnames=fieldnames)
+                writer.writeheader()
+                for point in points:
+                    expected = point["expected"]
+                    writer.writerow(
+                        {
+                            "mass": point["mass_GeV"],
+                            "exp_m2s": expected["minus2sigma"],
+                            "exp_m1s": expected["minus1sigma"],
+                            "exp_median": expected["median"],
+                            "exp_p1s": expected["plus1sigma"],
+                            "exp_p2s": expected["plus2sigma"],
+                            "source_kind": point["source_kind"],
+                            "source_label": point["source_label"],
+                            "root_file": point["root_file"],
+                            "root_sha256": point["root_sha256"],
+                        }
+                    )
+            provenance["channels"][channel]["limits_csv"] = csv_path
+
         plt.style.use(hep.style.CMS)
         fig, ax = plt.subplots(figsize=(7.6, 6.4))
         ax.set_yscale("log")
 
-        band95 = ax.fill_between(
-            masses,
-            expected_2p5,
-            expected_97p5,
-            color="#f3c623",
-            label="95% expected",
-            linewidth=0,
-        )
-        band68 = ax.fill_between(
-            masses,
-            expected_16,
-            expected_84,
-            color="#63c132",
-            label="68% expected",
-            linewidth=0,
-        )
-        median_line, = ax.plot(
-            masses,
-            expected_50,
-            "k--",
-            label="Median expected",
-            linewidth=args.lw_median,
+        segments = build_source_segments(
+            masses, source_kinds, connect_sources=args.connect_source_segments
         )
 
-        if args.include_observed and all(v is not None for v in observed):
-            ax.plot(
-                masses,
-                observed,
-                "ko-",
-                label="Observed",
-                linewidth=args.lw_observed,
-                markersize=3,
+        band95 = band68 = median_line = None
+        for segment_index, (lo, hi) in enumerate(segments):
+            segment_masses = masses[lo:hi]
+            current95 = ax.fill_between(
+                segment_masses,
+                expected_2p5[lo:hi],
+                expected_97p5[lo:hi],
+                color="#f3c623",
+                label="95% expected" if segment_index == 0 else None,
+                linewidth=0,
             )
+            current68 = ax.fill_between(
+                segment_masses,
+                expected_16[lo:hi],
+                expected_84[lo:hi],
+                color="#63c132",
+                label="68% expected" if segment_index == 0 else None,
+                linewidth=0,
+            )
+            current_median, = ax.plot(
+                segment_masses,
+                expected_50[lo:hi],
+                "k--",
+                label="Median expected" if segment_index == 0 else None,
+                linewidth=args.lw_median,
+            )
+            if segment_index == 0:
+                band95, band68, median_line = current95, current68, current_median
+
+        if args.supplemental_above_mass is not None:
+            primary_masses = [mass for mass in masses if source_kinds[mass] == "primary"]
+            supplemental_masses = [
+                mass for mass in masses if source_kinds[mass] == "supplemental"
+            ]
+            if primary_masses and supplemental_masses:
+                transition_x = 0.5 * (max(primary_masses) + min(supplemental_masses))
+                ax.axvline(transition_x, color="0.45", linestyle=":", linewidth=0.9)
+                if args.source_transition_label:
+                    ax.text(
+                        transition_x,
+                        0.04,
+                        args.source_transition_label,
+                        transform=ax.get_xaxis_transform(),
+                        rotation=90,
+                        va="bottom",
+                        ha="right",
+                        fontsize=max(args.legend_size - 1, 7),
+                        color="0.35",
+                    )
+
+        if args.include_observed and all(v is not None for v in observed):
+            for lo, hi in segments:
+                ax.plot(
+                    masses[lo:hi],
+                    observed[lo:hi],
+                    "ko-",
+                    label="Observed" if lo == 0 else None,
+                    linewidth=args.lw_observed,
+                    markersize=3,
+                )
 
         theory_lines = []
         theory_labels = []
@@ -737,11 +1026,22 @@ def main():
         if len(channels) > 1:
             stem, ext = os.path.splitext(args.output)
             out_path = f"{stem}_{channel}{ext}"
+        output_parent = os.path.dirname(os.path.abspath(out_path))
+        os.makedirs(output_parent, exist_ok=True)
         fig.savefig(out_path, dpi=args.dpi, bbox_inches="tight", pad_inches=0.02)
+        provenance["channels"][channel]["plot"] = os.path.abspath(out_path)
+        plt.close(fig)
 
     channels = [c.strip() for c in args.channels.split(",") if c.strip()]
     for channel in channels:
         draw_channel(channel)
+    if args.provenance_output:
+        provenance_path = os.path.abspath(args.provenance_output)
+        os.makedirs(os.path.dirname(provenance_path), exist_ok=True)
+        with open(provenance_path, "w") as handle:
+            json.dump(provenance, handle, indent=2, sort_keys=True)
+            handle.write("\n")
+        print(f"Wrote provenance: {provenance_path}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,18 @@
+{
+  "cards_checked": 24,
+  "publication_rounding_failures": 0,
+  "nuisances_checked": 17,
+  "publication_nuisance_mismatches": 3,
+  "nuisance_mismatch_names": [
+    "eeg:lep_sf_eeg",
+    "eeg:pho_sf",
+    "mmg:pho_sf"
+  ],
+  "limit_points_checked": 24,
+  "finite_ordered_limit_points": 24,
+  "max_abs_an_v15_curve_delta_percent": 5.254,
+  "an_curve_tolerance_percent": 6.0,
+  "asymptotic_reproduction_status": "pass",
+  "authoritative_model_status": "review_required",
+  "method_note": "The final publication curve uses full CLs. Differences between that curve and these AsymptoticLimits outputs are diagnostic and are not used for the pass/fail decision."
+}

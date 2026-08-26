@@ -3,10 +3,13 @@
 The current final statistical model covers 2017+2018 only (101.2 fb^-1).
 This directory contains the input templates for adding the published 2016
 result. Recovered legacy counting cards have now been located under the
-external `bokim_Combined` area through 5000 GeV, but their publication
-provenance and statistical-model interpretation are not yet validated. This
-directory therefore still does **not** contain an authoritative 2016 card, a
-Full Run 2 limit, or an observed result.
+external `bokim_Combined` area through 5000 GeV. Their event counts and rates
+agree, after the published rounding, with the final JHEP tables, and their
+24-point `AsymptoticLimits` reproduction agrees with the vector-digitized
+AN-2017/338 v15 asymptotic curves within 5.254%. Three card nuisance values do
+not agree with the final publication table, so the statistical-model review
+remains open. This directory therefore still does **not** contain an
+authoritative 2016 card, a Full Run 2 limit, or an observed Full Run 2 result.
 
 When the 35.9 fb^-1 2016 model is validly combined with the current 101.2
 fb^-1 model, the expected-only Full Run 2 label is 137.1 fb^-1.
@@ -30,6 +33,201 @@ nuisances at every mass to be combined.
 5. Confirm process definitions, signal cross-section convention, branching
    fraction, mass points, and the treatment of the counting model versus the
    unbinned 2017+2018 shape model.
+
+## 2016 reproduction audit
+
+The reproducible reference inputs are:
+
+```text
+2016_publication_card_reference.csv
+2016_publication_nuisance_reference.csv
+2016_limit_curve_reference.csv
+```
+
+The curve CSV records values recovered from the vector paths in AN-2017/338
+v15 Figure 19 and the final publication Figure 6. The former is the historical
+asymptotic comparison; the latter used full CLs and is not an interchangeable
+AsymptoticLimits reference.
+
+Run the 24-point local asymptotic reproduction with:
+
+```bash
+limit/run_2016_only_reproduction.sh \
+  --output-dir ~/tmp/llgm_2016_reproduction
+```
+
+Validate it in the `llgm` Python environment with:
+
+```bash
+python limit/validate_2016_reproduction.py \
+  --results-base ~/tmp/llgm_2016_reproduction
+```
+
+The current audit has 24 finite ROOT outputs with ordered expected quantiles,
+zero rounded event-count/rate mismatches against the final publication, and a
+maximum absolute AN v15 curve difference of 5.254%. The remaining publication
+Table 1 discrepancies are:
+
+| channel | card nuisance | card | publication |
+|---|---|---:|---:|
+| `eeg` | `lep_sf_eeg` | 1.0% | 2.5% |
+| `eeg` | `pho_sf` | 1.0% | 1.5% |
+| `mmg` | `pho_sf` | 1.0% | 1.5% |
+
+Do not silently edit the recovered cards to close these differences. First
+recover the final card-production explanation or an authoritative statistical
+model. Exact reproduction of the final publication curve is a separate
+full-CLs task. Before launching that longer calculation, recover its toy/grid
+configuration, validate `eeg250` and `mmg1000` as staged Condor jobs, and only
+then expand to the remaining mass points.
+
+## Provisional workflow-test policy
+
+The analysis team authorized a temporary policy for restoring and testing the
+Full Run 2 workflow before the final nuisance-correlation review is complete.
+It uses the recovered 2016 card values without editing the three publication
+table discrepancies, applies the reviewed three-component luminosity split,
+and keeps every other recovered 2016 nuisance independent of the 2017+2018
+model. These inputs and outputs are not physics results.
+
+The tracked workflow-test inputs are:
+
+```text
+manifest_2016.provisional.tsv
+correlations.provisional_workflow_test.tsv
+```
+
+The preparer accepts them only with `--allow-provisional-workflow-test`. In
+that mode it requires `verification_status=provisional`, requires the output
+directory name to contain `workflow_test`, adds a non-physics banner to every
+card, and records `physics_use=forbidden` in `PREPARATION_METADATA.json`. The
+ordinary mode continues to require `verification_status=validated`.
+
+Run the audit and prepare the 24 common-grid cards with:
+
+```bash
+python3 limit/prepare_full_run2_combination.py \
+  --manifest limit/full_run2/manifest_2016.provisional.tsv \
+  --correlations limit/full_run2/correlations.provisional_workflow_test.tsv \
+  --allow-mass-subset \
+  --allow-provisional-workflow-test \
+  --audit-only
+
+python3 limit/prepare_full_run2_combination.py \
+  --manifest limit/full_run2/manifest_2016.provisional.tsv \
+  --correlations limit/full_run2/correlations.provisional_workflow_test.tsv \
+  --allow-mass-subset \
+  --allow-provisional-workflow-test \
+  --output-dir \
+  limit/AN260710_limit_20260710/combined_fullrun2_workflow_test_v1
+```
+
+On 2026-08-26, the audit passed for all 24 provisional cards and the preparer
+created 12 `eeg` plus 12 `mmg` cards. Representative `text2workspace.py`
+conversion passed for `eeg250` and `mmg1000`. The blind expected
+`AsymptoticLimits` test completed for `eeg250` with ordered expected quantiles
+`0.4975, 0.6764, 0.9648, 1.3610, 1.8402`. The local `mmg1000` fit was stopped
+after about five minutes and moved to a single staged Condor job. Cluster
+`9209689.0` terminated normally with exit code 0 after 18 minutes 59 seconds.
+Its ROOT output contains five finite, strictly ordered expected quantiles
+`0.0199, 0.0322, 0.0542, 0.0905, 0.1422`, and its logs contain none of the
+configured fit-failure signatures. These are successful workflow tests, not
+physics results.
+
+The 24-job Condor manifest can be regenerated without submission using:
+
+```bash
+limit/submit_combine_limits_condor.sh \
+  --input-base \
+  limit/AN260710_limit_20260710/combined_fullrun2_workflow_test_v1 \
+  --output-base \
+  limit/AN260710_limit_20260710/outputs_fullrun2_workflow_test_v1 \
+  --batch-name llgm_limits_fullrun2_workflow_test_v1 \
+  --dry-run
+```
+
+The production manifest contains exactly 24 rows, split as 12 `eeg` and 12
+`mmg`. The submitter also supports `--channel` and the exact-mass filter
+`--mass N`. A single `mmg1000` representative job was
+completed as Condor cluster `9209689` under
+`outputs_fullrun2_workflow_test_v1_stage_mmg1000/`. The representative
+electron and muon workflow tests passed before the 24-point provisional scan
+was submitted.
+
+### Mass-dependent provisional plot through 6000 GeV
+
+The mass-dependent workflow-test plot uses the provisional 2016+2017+2018
+results at the 12 masses for which recovered 2016 cards exist:
+
+```text
+250, 500, 750, 1000, 1250, 2000, 2500, 3000, 3500,
+4000, 4500, 5000 GeV
+```
+
+It then uses the validated 2017+2018 v5 expected results at 5500 and 6000 GeV.
+Those two high-mass points do not include 2016. The plotting code keeps the
+bands and median line visually continuous between 5000 and 5500 GeV, marks
+the dataset transition at their midpoint, and writes a JSON containing the
+source label, ROOT path, SHA-256 digest, and five expected quantiles for every
+plotted mass. The continuous segment is a presentation choice and does not
+change the recorded dataset assignment. The code rejects missing, non-finite,
+or non-ordered expected quantiles.
+
+The completed provisional scan can be reproduced with:
+
+```bash
+limit/submit_combine_limits_condor.sh \
+  --input-base \
+  limit/AN260710_limit_20260710/combined_fullrun2_workflow_test_v1 \
+  --output-base \
+  limit/AN260710_limit_20260710/outputs_fullrun2_workflow_test_v1 \
+  --batch-name llgm_limits_fullrun2_workflow_test_v1
+```
+
+The production completed with 12 ROOT results and 12 Combine logs in each of
+`eeg/` and `mmg/`. All 24 ROOT files contain five finite, strictly ordered
+expected quantiles. No production or Condor log contains a configured
+fit-failure, nonzero-exit, or hold signature. Make the two plots with:
+
+```bash
+limit/draw_full_run2_workflow_test_limits.sh
+```
+
+The generated, untracked workflow-test artifacts are:
+
+```text
+limit/AN260710_limit_20260710/plots_fullrun2_workflow_test_v1/
+  expected_limits_mixed_lumi_eeg.png
+  expected_limits_mixed_lumi_mmg.png
+  expected_limits_mixed_lumi_eeg.csv
+  expected_limits_mixed_lumi_mmg.csv
+  expected_limits_mixed_lumi.provenance.json
+```
+
+The plot title identifies `137.1 fb^-1` through 5000 GeV and `101.2 fb^-1` at
+5500/6000 GeV. Keep `CMS Work in progress`; this provisional combination is
+not a validated physics result.
+
+Generate the matching legacy-style compositeness-scale plots with:
+
+```bash
+limit/draw_full_run2_workflow_test_compositeness.sh
+```
+
+This uses the audited recovered mass-specific inverse-power formulas and the
+historical manual 6000 GeV prescription. It converts ten plotted points per
+channel. There are no recovered legacy coefficients at 2500, 3500, 4500, or
+5500 GeV, so those masses are recorded as skipped and are not synthesized.
+The 6000 GeV compositeness point is the tracked historical manual point and
+reuses the 5000 GeV Full Run 2 cross-section limit; it does not invert the
+2017+2018-only 6000 GeV cross-section result. CSV and JSON sidecars record the
+conversion method, skipped masses, extrapolated quantiles, and manual endpoint.
+
+```text
+limit/AN260710_limit_20260710/plots_fullrun2_workflow_test_v1/
+  compositeness_mixed_lumi_eeg_legacy_power.{csv,json,pdf,png}
+  compositeness_mixed_lumi_mmg_legacy_power.{csv,json,pdf,png}
+```
 
 `prepare_full_run2_combination.py` supports channel-scoped renaming only for
 `lnN` and `shape` nuisances, matching Combine's documented behavior. A

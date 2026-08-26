@@ -96,6 +96,25 @@ class FullRun2PreparationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValidationError, "SHA-256 mismatch"):
                 load_manifest(manifest, 35.9, 0.05)
 
+    def test_provisional_manifest_requires_explicit_status_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card = root / "card.txt"
+            write_card(card)
+            digest = hashlib.sha256(card.read_bytes()).hexdigest()
+            manifest = root / "manifest.tsv"
+            manifest.write_text(
+                "channel\tmass_GeV\tcard_path\tsha256\tanalysis_id\t"
+                "luminosity_fb\tverification_status\n"
+                f"eeg\t250\t{card}\t{digest}\tworkflow-test\t35.9\tprovisional\n"
+            )
+            with self.assertRaisesRegex(ValidationError, "must be 'validated'"):
+                load_manifest(manifest, 35.9, 0.05)
+            loaded = load_manifest(
+                manifest, 35.9, 0.05, required_status="provisional"
+            )
+            self.assertEqual(loaded[("eeg", 250)].verification_status, "provisional")
+
     def test_card_parser_finds_supported_nuisances(self):
         with tempfile.TemporaryDirectory() as tmp:
             card = Path(tmp) / "card.txt"

@@ -1,0 +1,18 @@
+channel,publication_source,card_nuisance,processes,card_percent,publication_percent,delta_percentage_points,matches_publication
+eeg,Integrated luminosity,lumi,signal;prompt,2.5,2.5,-0.0,True
+eeg,Pileup,pu,signal;prompt,1.0,1.0,0.0,True
+eeg,Trigger,trig_eeg,signal;prompt,1.0,1.0,0.0,True
+eeg,Lepton efficiency,lep_sf_eeg,signal;prompt,1.0,2.5,-1.5,False
+eeg,Photon efficiency,pho_sf,signal;prompt,1.0,1.5,-0.5,False
+eeg,e/gamma energy scale and resolution,eg_scale,signal;prompt,2.0,2.0,0.0,True
+eeg,PDF and scales (signal),signal_pdf,signal,2.0,2.0,0.0,True
+eeg,PDF and scales (prompt),prompt_pdf,prompt,10.0,10.0,0.0,True
+mmg,Integrated luminosity,lumi,signal;prompt,2.5,2.5,-0.0,True
+mmg,Pileup,pu,signal;prompt,1.0,1.0,0.0,True
+mmg,Trigger,trig_mmg,signal;prompt,2.0,2.0,0.0,True
+mmg,Lepton efficiency,lep_sf_mmg,signal;prompt,2.0,2.0,0.0,True
+mmg,Photon efficiency,pho_sf,signal;prompt,1.0,1.5,-0.5,False
+mmg,e/gamma energy scale and resolution,eg_scale,signal;prompt,2.5,2.5,-0.0,True
+mmg,Muon momentum scale and resolution,mu_scale,signal;prompt,2.0,2.0,0.0,True
+mmg,PDF and scales (signal),signal_pdf,signal,2.0,2.0,0.0,True
+mmg,PDF and scales (prompt),prompt_pdf,prompt,10.0,10.0,0.0,True

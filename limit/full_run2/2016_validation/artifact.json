@@ -1,0 +1,2021 @@
+{
+  "surface": "report",
+  "manifest": {
+    "version": 1,
+    "surface": "report",
+    "title": "2016-only limit reproduction audit",
+    "description": "Recovered 2016 counting-card validation against AN-2017/338 v15 and the final CMS publication.",
+    "generatedAt": "2026-08-26T00:58:34+00:00",
+    "sources": [
+      {
+        "id": "summary_source",
+        "label": "2016 validation summary",
+        "path": "summary.json",
+        "query": {
+          "engine": "DuckDB",
+          "sql": "SELECT * FROM read_json_auto('summary.json')",
+          "description": "Aggregate checks produced by validate_2016_reproduction.py",
+          "language": "python",
+          "tables_used": [
+            "summary.json"
+          ],
+          "filters": [
+            "2016 eeg and mmg; 250--5000 GeV common grid"
+          ],
+          "metric_definitions": [
+            "AN curve delta = 100 * (reproduced AsymptoticLimits / vector-digitized AN v15 value - 1)",
+            "A reproduction point passes when all expected quantiles are finite and ordered"
+          ]
+        }
+      },
+      {
+        "id": "limit_source",
+        "label": "2016 AsymptoticLimits reproduction",
+        "path": "limit_reproduction.csv",
+        "query": {
+          "engine": "DuckDB",
+          "sql": "SELECT * FROM read_csv_auto('limit_reproduction.csv', header = true)",
+          "description": "Combine output quantiles joined to AN v15 and final-publication vector references",
+          "language": "python",
+          "tables_used": [
+            "limit_reproduction.csv"
+          ],
+          "filters": [
+            "12 masses per channel; no 5500 or 6000 GeV input"
+          ],
+          "metric_definitions": [
+            "All cross-section limits are in fb",
+            "Final-publication deltas compare unlike methods and are diagnostic only"
+          ]
+        }
+      },
+      {
+        "id": "card_source",
+        "label": "Recovered cards versus final publication tables",
+        "path": "card_vs_publication.csv",
+        "query": {
+          "engine": "DuckDB",
+          "sql": "SELECT * FROM read_csv_auto('card_vs_publication.csv', header = true)",
+          "description": "Card observations, rates, acceptance-efficiency conversion, hashes, and rounded publication checks",
+          "language": "python",
+          "tables_used": [
+            "card_vs_publication.csv"
+          ],
+          "filters": [
+            "Published common-grid rows and the >1000 GeV counting window"
+          ],
+          "metric_definitions": [
+            "Card acceptance times efficiency = signal rate / 35.9 fb^-1",
+            "Publication comparisons use the precision printed in JHEP Tables 2 and 3"
+          ]
+        }
+      },
+      {
+        "id": "nuisance_source",
+        "label": "Recovered nuisance assignments versus publication Table 1",
+        "path": "nuisance_vs_publication.csv",
+        "query": {
+          "engine": "DuckDB",
+          "sql": "SELECT * FROM read_csv_auto('nuisance_vs_publication.csv', header = true)",
+          "description": "Mass-independent lnN assignments compared with final publication percentages",
+          "language": "python",
+          "tables_used": [
+            "nuisance_vs_publication.csv"
+          ],
+          "filters": [
+            "Signal and prompt-photon nuisance rows represented in the recovered cards"
+          ],
+          "metric_definitions": [
+            "Card percent = 100 * (lnN factor - 1)"
+          ]
+        }
+      },
+      {
+        "id": "publication_source",
+        "label": "CMS-EXO-18-004 publication page",
+        "href": "https://cms-results.web.cern.ch/cms-results/public-results/publications/EXO-18-004/index.html"
+      },
+      {
+        "id": "method_notes",
+        "label": "Source and method notes",
+        "path": "source_notes.md"
+      }
+    ],
+    "cards": [
+      {
+        "id": "cards_checked",
+        "description": "Recovered 2016 cards with final-publication rounded count/rate checks",
+        "dataset": "summary",
+        "sourceId": "summary_source",
+        "metrics": [
+          {
+            "label": "Cards checked",
+            "field": "cards_checked",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "limit_points",
+        "description": "Mass-channel points with six finite limits and ordered expected quantiles",
+        "dataset": "summary",
+        "sourceId": "summary_source",
+        "metrics": [
+          {
+            "label": "Valid limit points",
+            "field": "finite_ordered_limit_points",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "max_delta",
+        "description": "Largest absolute difference from the vector-digitized AN v15 asymptotic curve",
+        "dataset": "summary",
+        "sourceId": "summary_source",
+        "metrics": [
+          {
+            "label": "Max |AN delta|",
+            "field": "max_abs_an_v15_curve_delta_percent",
+            "format": "number"
+          }
+        ]
+      },
+      {
+        "id": "nuisance_mismatches",
+        "description": "Recovered card assignments that differ from final publication Table 1",
+        "dataset": "summary",
+        "sourceId": "summary_source",
+        "metrics": [
+          {
+            "label": "Nuisance mismatches",
+            "field": "publication_nuisance_mismatches",
+            "format": "number"
+          }
+        ]
+      }
+    ],
+    "charts": [
+      {
+        "id": "an_curve_agreement",
+        "title": "Asymptotic reproduction versus AN v15 Figure 19",
+        "subtitle": "Relative difference by mass; dashed reference lines show the +/-6% vector-digitization tolerance",
+        "showDescription": true,
+        "intent": "comparison",
+        "question": "Does the recovered card reproduce the historical 2016 asymptotic curve across mass?",
+        "rationale": "A faceted line comparison makes mass-dependent agreement and outliers visible while retaining exact values in the audit table.",
+        "comparisonContext": {
+          "baseline": "Vector-digitized AN-2017/338 v15 Figure 19",
+          "grain": "mass and channel",
+          "unit": "%"
+        },
+        "type": "line",
+        "dataset": "an_curve_comparison",
+        "sourceId": "limit_source",
+        "encodings": {
+          "x": {
+            "field": "mass_GeV",
+            "type": "quantitative",
+            "label": "Excited-lepton mass",
+            "unit": "GeV"
+          },
+          "y": {
+            "field": "delta_percent",
+            "type": "quantitative",
+            "label": "Relative difference",
+            "unit": "%"
+          },
+          "color": {
+            "field": "series",
+            "type": "nominal",
+            "label": "Limit"
+          },
+          "facet": {
+            "field": "channel",
+            "type": "nominal",
+            "label": "Channel"
+          },
+          "tooltip": [
+            {
+              "field": "mass_GeV",
+              "type": "quantitative",
+              "label": "Mass",
+              "unit": "GeV"
+            },
+            {
+              "field": "delta_percent",
+              "type": "quantitative",
+              "label": "Difference",
+              "unit": "%"
+            }
+          ]
+        },
+        "valueFormat": "number",
+        "unit": "%",
+        "layout": "full",
+        "referenceLines": [
+          {
+            "axis": "y",
+            "value": 0,
+            "label": "Exact agreement",
+            "color": "neutral"
+          },
+          {
+            "axis": "y",
+            "value": 6,
+            "label": "+6% tolerance",
+            "color": "orange",
+            "lineStyle": "dashed"
+          },
+          {
+            "axis": "y",
+            "value": -6,
+            "label": "-6% tolerance",
+            "color": "orange",
+            "lineStyle": "dashed"
+          }
+        ],
+        "settings": {
+          "showPoints": "always"
+        },
+        "surface": {
+          "surface": "card",
+          "interactiveLegend": true,
+          "viewMode": "both"
+        }
+      }
+    ],
+    "tables": [
+      {
+        "id": "nuisance_mismatch_table",
+        "title": "Publication nuisance discrepancies",
+        "subtitle": "Only the three nonmatching lnN assignments are shown; values are percentages",
+        "showDescription": true,
+        "dataset": "nuisance_mismatches",
+        "defaultSort": {
+          "field": "channel",
+          "direction": "asc"
+        },
+        "density": "spacious",
+        "sourceId": "nuisance_source",
+        "layout": "full",
+        "columns": [
+          {
+            "field": "channel",
+            "label": "Channel",
+            "type": "text"
+          },
+          {
+            "field": "card_nuisance",
+            "label": "Card nuisance",
+            "type": "text"
+          },
+          {
+            "field": "card_percent",
+            "label": "Card (%)",
+            "format": "number"
+          },
+          {
+            "field": "publication_percent",
+            "label": "Publication (%)",
+            "format": "number"
+          },
+          {
+            "field": "delta_percentage_points",
+            "label": "Delta (pp)",
+            "format": "number",
+            "movement": true
+          }
+        ]
+      },
+      {
+        "id": "limit_table",
+        "title": "2016-only AsymptoticLimits results",
+        "subtitle": "Twelve common masses per channel; limits are in fb and AN deltas are percentages",
+        "showDescription": true,
+        "dataset": "limits",
+        "defaultSort": {
+          "field": "mass_GeV",
+          "direction": "asc"
+        },
+        "density": "dense",
+        "sourceId": "limit_source",
+        "layout": "full",
+        "columns": [
+          {
+            "field": "channel",
+            "label": "Channel",
+            "type": "text"
+          },
+          {
+            "field": "mass_GeV",
+            "label": "Mass (GeV)",
+            "format": "number"
+          },
+          {
+            "field": "expected_median_fb",
+            "label": "Expected (fb)",
+            "format": "number"
+          },
+          {
+            "field": "observed_fb",
+            "label": "Observed (fb)",
+            "format": "number"
+          },
+          {
+            "field": "expected_vs_an_percent",
+            "label": "Expected vs AN (%)",
+            "format": "number",
+            "movement": true
+          },
+          {
+            "field": "observed_vs_an_percent",
+            "label": "Observed vs AN (%)",
+            "format": "number",
+            "movement": true
+          }
+        ]
+      }
+    ],
+    "blocks": [
+      {
+        "id": "title",
+        "type": "markdown",
+        "body": "# 2016-only limit reproduction audit"
+      },
+      {
+        "id": "technical_summary",
+        "type": "markdown",
+        "sourceId": "summary_source",
+        "body": "## The asymptotic curve is reproduced; the card model still needs one documentation decision\n\nAll 24 mass-channel outputs contain finite, ordered expected quantiles. The recovered cards reproduce the vector-digitized AN v15 asymptotic expected and observed curves within **5.254%**, satisfying the predeclared 6% tolerance. All observations, prompt rates, jet rates, and available acceptance-efficiency values agree with the final publication after its printed rounding. Three nuisance assignments differ from publication Table 1, so the 2016 card is not yet promoted to authoritative status for Full Run 2 combination."
+      },
+      {
+        "id": "metric_strip",
+        "type": "metric-strip",
+        "cardIds": [
+          "cards_checked",
+          "limit_points",
+          "max_delta",
+          "nuisance_mismatches"
+        ]
+      },
+      {
+        "id": "curve_finding",
+        "type": "markdown",
+        "sourceId": "limit_source",
+        "body": "## The recovered cards track the historical asymptotic result across the full common grid\n\nThe agreement remains inside the 6% vector-extraction tolerance at every mass. The largest difference is the \u03bc\u03bc\u03b3 expected limit at 500 GeV (-5.254%); most high-mass points agree at about the percent level or better. This supports using the recovered cards as a faithful reproduction of the AN v15 asymptotic calculation, including the extra 2500, 3500, and 4500 GeV common-grid points."
+      },
+      {
+        "id": "curve_chart",
+        "type": "chart",
+        "chartId": "an_curve_agreement",
+        "layout": "full"
+      },
+      {
+        "id": "publication_finding",
+        "type": "markdown",
+        "sourceId": "card_source",
+        "body": "## Final-publication event counts and rates agree at printed precision\n\nThe 24 cards have zero rounded mismatches against JHEP Tables 2 and 3. In particular, the recovered \u03bc\u03bc\u03b3 prompt rate at 250 GeV is 43.797 events, which rounds to the final publication's 43.8; AN v15 instead prints the earlier 44.517 value. The signal rate divided by 35.9 fb^-1 also reproduces the published acceptance-efficiency values where a mass-specific or first tail-row value is printed."
+      },
+      {
+        "id": "nuisance_finding",
+        "type": "markdown",
+        "sourceId": "nuisance_source",
+        "body": "## Three normalization assignments do not match publication Table 1\n\nThe electron lepton-efficiency term is 1.0% in the card versus 2.5% in the publication. The photon-efficiency term is 1.0% in both channel cards versus 1.5% in the publication. These differences are small compared with the counting-background uncertainties, but they are model-definition discrepancies and must not be silently rewritten or ignored before combination."
+      },
+      {
+        "id": "nuisance_table_block",
+        "type": "table",
+        "tableId": "nuisance_mismatch_table",
+        "layout": "full"
+      },
+      {
+        "id": "scope_definitions",
+        "type": "markdown",
+        "sourceId": "method_notes",
+        "body": "## Scope and definitions\n\nThis audit covers the 12 masses common to the recovered 2016 cards and the planned Full Run 2 input: 250, 500, 750, 1000, 1250, 2000, 2500, 3000, 3500, 4000, 4500, and 5000 GeV in each channel. The Combine signal-strength parameter is interpreted as \u03c3\u00d7B in fb because each signal rate is 35.9 fb^-1 times acceptance and efficiency. There is no recovered 2016 card at 5500 or 6000 GeV."
+      },
+      {
+        "id": "methodology",
+        "type": "markdown",
+        "sourceId": "method_notes",
+        "body": "## Methodology and validation design\n\nEach card was parsed for observation, the three process rates, lnN nuisance factors, and SHA-256 digest. Combine v10.4.2 `AsymptoticLimits` was run without blinding to reproduce the published 2016 observed result as well as the five expected quantiles. AN v15 Figure 19 and publication Figure 6 reference points were recovered from their vector PDF paths using the logarithmic axis transforms. The asymptotic pass criterion requires six finite limits, ordered expected quantiles, zero rounded publication count/rate mismatches, and at most 6% difference from the AN v15 asymptotic curve."
+      },
+      {
+        "id": "limitations",
+        "type": "markdown",
+        "sourceId": "limit_source",
+        "body": "## The final full-CLs curve is not yet reproduced\n\nThe JHEP result used the modified frequentist full-CLs calculation, while this completed scan uses the asymptotic approximation. The methods differ most visibly for \u03bc\u03bc\u03b3 at 1000 GeV, where the reproduced observed limit is about 17% below the vector-digitized final-publication value. That difference is not evidence of a card failure; it establishes that exact final-publication reproduction requires the historical full-CLs toy/grid configuration."
+      },
+      {
+        "id": "limit_table_block",
+        "type": "table",
+        "tableId": "limit_table",
+        "layout": "full"
+      },
+      {
+        "id": "next_steps",
+        "type": "markdown",
+        "sourceId": "method_notes",
+        "body": "## Recommended next steps\n\n1. Recover the exact full-CLs test-statistic, toy count, grid, seed, and interpolation settings used for the final publication.\n2. Resolve or document the three publication/card nuisance discrepancies.\n3. Submit only `eeg250` and `mmg1000` as the first staged Condor validation.\n4. Expand the full-CLs DAG only after both representative points reproduce the final Figure 6 values.\n5. Promote the 2016 manifest to `validated` only after these checks and the cross-year correlation policy are closed."
+      },
+      {
+        "id": "further_questions",
+        "type": "markdown",
+        "sourceId": "method_notes",
+        "body": "## Further questions\n\n- Were the 1.0% electron lepton and photon assignments intentional final-card inputs, or are they stale relative to publication Table 1?\n- Which Combine version and HybridNew/full-CLs grid settings produced final Figure 6?\n- Are the 2500, 3500, and 4500 GeV 2016 cards official interpolation-grid additions for the later Full Run 2 submission?"
+      }
+    ]
+  },
+  "snapshot": {
+    "version": 1,
+    "generatedAt": "2026-08-26T00:58:34+00:00",
+    "status": "partial",
+    "datasets": {
+      "summary": [
+        {
+          "cards_checked": 24,
+          "publication_rounding_failures": 0,
+          "nuisances_checked": 17,
+          "publication_nuisance_mismatches": 3,
+          "nuisance_mismatch_names": "eeg:lep_sf_eeg, eeg:pho_sf, mmg:pho_sf",
+          "limit_points_checked": 24,
+          "finite_ordered_limit_points": 24,
+          "max_abs_an_v15_curve_delta_percent": 5.254,
+          "an_curve_tolerance_percent": 6.0,
+          "asymptotic_reproduction_status": "pass",
+          "authoritative_model_status": "review_required",
+          "method_note": "The final publication curve uses full CLs. Differences between that curve and these AsymptoticLimits outputs are diagnostic and are not used for the pass/fail decision."
+        }
+      ],
+      "cards": [
+        {
+          "channel": "eeg",
+          "mass_GeV": 250,
+          "card_sha256": "17a0c79ef0e9bf6fde191c35487ac23e5c32593541b97a14a05ad175bc25ee1e",
+          "card_observation": 84,
+          "publication_observation": 84,
+          "card_prompt": 74.4,
+          "publication_prompt_rounded": 74.4,
+          "card_jet": 12.467,
+          "publication_jet_rounded": 12.5,
+          "card_acceptance_efficiency": 0.298774373259053,
+          "publication_acceptance_efficiency_rounded": 0.3,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 500,
+          "card_sha256": "48e2ceb09f28b4b234bdb0cbf23eb83fed1520ad2aa2b3dfb889e58813fae349",
+          "card_observation": 16,
+          "publication_observation": 16,
+          "card_prompt": 12.262,
+          "publication_prompt_rounded": 12.3,
+          "card_jet": 2.319,
+          "publication_jet_rounded": 2.3,
+          "card_acceptance_efficiency": 0.4165738161559889,
+          "publication_acceptance_efficiency_rounded": 0.42,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 750,
+          "card_sha256": "bec69eea9cbf3632eb6193b8df584a1bd366385d42818b81d912f731fc2f1bb8",
+          "card_observation": 5,
+          "publication_observation": 5,
+          "card_prompt": 3.412,
+          "publication_prompt_rounded": 3.4,
+          "card_jet": 0.326,
+          "publication_jet_rounded": 0.3,
+          "card_acceptance_efficiency": 0.45857938718662955,
+          "publication_acceptance_efficiency_rounded": 0.46,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1000,
+          "card_sha256": "16124120e85a48f06172f053d63fc3136f63994db2f2db353ad3ce042702cfd3",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 0.843,
+          "publication_prompt_rounded": 0.8,
+          "card_jet": 0.087,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.4683844011142062,
+          "publication_acceptance_efficiency_rounded": 0.47,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1250,
+          "card_sha256": "545551319933b52582ef61df74047306d2eca466e86ca589a9515c1e270622dc",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.4884122562674095,
+          "publication_acceptance_efficiency_rounded": 0.49,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2000,
+          "card_sha256": "1666bfb554d57ca34581160adaa98caa8749f79956e7ab70bc2ba81e81d3ed31",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.4992200557103064,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2500,
+          "card_sha256": "fc69b447d77149a3657b3a315b0544707afa31a634716456d6fbf54ef403bad7",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.5031476323119777,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3000,
+          "card_sha256": "ebeed318890e8b89ec5fd3f3d8b40af64f1902c243a0431f2e9c3b5ce36b2537",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.5044568245125348,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3500,
+          "card_sha256": "fc69b447d77149a3657b3a315b0544707afa31a634716456d6fbf54ef403bad7",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.5031476323119777,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4000,
+          "card_sha256": "fcf074aeea7fc65882bde3db9224b5abfdda76850f01a8ffb79c77ed89364633",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.4992479108635097,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4500,
+          "card_sha256": "bec5469d7be5c9a9701842e47eee6e667b59754ea8806a0113963cea2fdb175b",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.4927298050139276,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 5000,
+          "card_sha256": "4b7fe0bbba2016ac0d7d0c9d7127c367dbf2f45f98dfb14990019c466550ce91",
+          "card_observation": 1,
+          "publication_observation": 1,
+          "card_prompt": 1.444,
+          "publication_prompt_rounded": 1.4,
+          "card_jet": 0.1,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.48359331476323125,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 250,
+          "card_sha256": "b0487482382699a9b2fa1fec8789c3425af44c0e18c6cd4c4f64c90ee85babdc",
+          "card_observation": 41,
+          "publication_observation": 41,
+          "card_prompt": 43.797,
+          "publication_prompt_rounded": 43.8,
+          "card_jet": 8.709,
+          "publication_jet_rounded": 8.7,
+          "card_acceptance_efficiency": 0.3323955431754875,
+          "publication_acceptance_efficiency_rounded": 0.33,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 500,
+          "card_sha256": "a6321556f476bb640869dbeb103a4b8f32a62f86c595c1ba48cc9ef741a9c0e0",
+          "card_observation": 14,
+          "publication_observation": 14,
+          "card_prompt": 9.777,
+          "publication_prompt_rounded": 9.8,
+          "card_jet": 1.797,
+          "publication_jet_rounded": 1.8,
+          "card_acceptance_efficiency": 0.4779108635097493,
+          "publication_acceptance_efficiency_rounded": 0.48,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 750,
+          "card_sha256": "1a56969cc159b546a599a0d8d4d5c0ba7d2a6d312c073fff7b08b403fdd00a00",
+          "card_observation": 6,
+          "publication_observation": 6,
+          "card_prompt": 5.138,
+          "publication_prompt_rounded": 5.1,
+          "card_jet": 0.292,
+          "publication_jet_rounded": 0.3,
+          "card_acceptance_efficiency": 0.5281894150417827,
+          "publication_acceptance_efficiency_rounded": 0.53,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1000,
+          "card_sha256": "a4305e73caf8d8d9084e9302118d44081fa6cdcea6a4c0cd979f2cf524b8d158",
+          "card_observation": 0,
+          "publication_observation": 0,
+          "card_prompt": 1.112,
+          "publication_prompt_rounded": 1.1,
+          "card_jet": 0.062,
+          "publication_jet_rounded": 0.1,
+          "card_acceptance_efficiency": 0.5389693593314764,
+          "publication_acceptance_efficiency_rounded": 0.54,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1250,
+          "card_sha256": "f89f400a05d7a2dc2ca187be70c48a47490cc1005948ead89bff75489b35ec27",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5861281337047355,
+          "publication_acceptance_efficiency_rounded": 0.59,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2000,
+          "card_sha256": "b5697f6ebc9c9d4b68037851e1f3d2460df5f4dfb95b587c9b83d06d117f34ee",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5901392757660168,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2500,
+          "card_sha256": "426d716a836fed76f5fd9d3b83c2bd4f1fd1f9c79d33ecbba7152a21aa67ef7f",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5902228412256267,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3000,
+          "card_sha256": "b7aa0ef3b959c4361c11a6052d8b6e268cd44a019a709ed363ca4f0e736a08f0",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5883008356545961,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3500,
+          "card_sha256": "8e79de458a4656b810fac4f5fda448faa7bf8983619f59f22b1c41332d1bc231",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5843175487465181,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4000,
+          "card_sha256": "10f919d1ef851d0c46e14522344070dfa18a284fef224b557ad0d03703687100",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5782729805013929,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4500,
+          "card_sha256": "b65c5d606332fabecbddc76c3b06569ecff5457d12f609292293dfa2a7514f88",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5701949860724234,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 5000,
+          "card_sha256": "ff98e7d5a8d39a3f3769ea66e968ded46038c4898c31667c1b2c13826604cd97",
+          "card_observation": 3,
+          "publication_observation": 3,
+          "card_prompt": 1.544,
+          "publication_prompt_rounded": 1.5,
+          "card_jet": 0.036,
+          "publication_jet_rounded": 0.0,
+          "card_acceptance_efficiency": 0.5600557103064068,
+          "publication_acceptance_efficiency_rounded": null,
+          "publication_rounding_checks_pass": "True"
+        }
+      ],
+      "nuisances": [
+        {
+          "channel": "eeg",
+          "publication_source": "Integrated luminosity",
+          "card_nuisance": "lumi",
+          "processes": "signal;prompt",
+          "card_percent": 2.5,
+          "publication_percent": 2.5,
+          "delta_percentage_points": -0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "Pileup",
+          "card_nuisance": "pu",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "Trigger",
+          "card_nuisance": "trig_eeg",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "Lepton efficiency",
+          "card_nuisance": "lep_sf_eeg",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 2.5,
+          "delta_percentage_points": -1.5,
+          "matches_publication": "False"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "Photon efficiency",
+          "card_nuisance": "pho_sf",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.5,
+          "delta_percentage_points": -0.5,
+          "matches_publication": "False"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "e/gamma energy scale and resolution",
+          "card_nuisance": "eg_scale",
+          "processes": "signal;prompt",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "PDF and scales (signal)",
+          "card_nuisance": "signal_pdf",
+          "processes": "signal",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "PDF and scales (prompt)",
+          "card_nuisance": "prompt_pdf",
+          "processes": "prompt",
+          "card_percent": 10.0,
+          "publication_percent": 10.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Integrated luminosity",
+          "card_nuisance": "lumi",
+          "processes": "signal;prompt",
+          "card_percent": 2.5,
+          "publication_percent": 2.5,
+          "delta_percentage_points": -0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Pileup",
+          "card_nuisance": "pu",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Trigger",
+          "card_nuisance": "trig_mmg",
+          "processes": "signal;prompt",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Lepton efficiency",
+          "card_nuisance": "lep_sf_mmg",
+          "processes": "signal;prompt",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Photon efficiency",
+          "card_nuisance": "pho_sf",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.5,
+          "delta_percentage_points": -0.5,
+          "matches_publication": "False"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "e/gamma energy scale and resolution",
+          "card_nuisance": "eg_scale",
+          "processes": "signal;prompt",
+          "card_percent": 2.5,
+          "publication_percent": 2.5,
+          "delta_percentage_points": -0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Muon momentum scale and resolution",
+          "card_nuisance": "mu_scale",
+          "processes": "signal;prompt",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "PDF and scales (signal)",
+          "card_nuisance": "signal_pdf",
+          "processes": "signal",
+          "card_percent": 2.0,
+          "publication_percent": 2.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "PDF and scales (prompt)",
+          "card_nuisance": "prompt_pdf",
+          "processes": "prompt",
+          "card_percent": 10.0,
+          "publication_percent": 10.0,
+          "delta_percentage_points": 0.0,
+          "matches_publication": "True"
+        }
+      ],
+      "nuisance_mismatches": [
+        {
+          "channel": "eeg",
+          "publication_source": "Lepton efficiency",
+          "card_nuisance": "lep_sf_eeg",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 2.5,
+          "delta_percentage_points": -1.5,
+          "matches_publication": "False"
+        },
+        {
+          "channel": "eeg",
+          "publication_source": "Photon efficiency",
+          "card_nuisance": "pho_sf",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.5,
+          "delta_percentage_points": -0.5,
+          "matches_publication": "False"
+        },
+        {
+          "channel": "mmg",
+          "publication_source": "Photon efficiency",
+          "card_nuisance": "pho_sf",
+          "processes": "signal;prompt",
+          "card_percent": 1.0,
+          "publication_percent": 1.5,
+          "delta_percentage_points": -0.5,
+          "matches_publication": "False"
+        }
+      ],
+      "limits": [
+        {
+          "channel": "eeg",
+          "mass_GeV": 250,
+          "expected_minus2sigma_fb": 1.431274414,
+          "expected_minus1sigma_fb": 1.894521713,
+          "expected_median_fb": 2.6171875,
+          "expected_plus1sigma_fb": 3.649977446,
+          "expected_plus2sigma_fb": 4.878575325,
+          "observed_fb": 2.454485031,
+          "an_v15_asymptotic_expected_fb": 2.54678,
+          "expected_vs_an_percent": 2.765,
+          "an_v15_asymptotic_observed_fb": 2.390514,
+          "observed_vs_an_percent": 2.676,
+          "publication_full_cls_expected_fb": 2.499987,
+          "expected_vs_publication_full_cls_percent": 4.688,
+          "publication_full_cls_observed_fb": 2.519938,
+          "observed_vs_publication_full_cls_percent": -2.597
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 500,
+          "expected_minus2sigma_fb": 0.344421387,
+          "expected_minus1sigma_fb": 0.468279362,
+          "expected_median_fb": 0.66796875,
+          "expected_plus1sigma_fb": 0.971499681,
+          "expected_plus2sigma_fb": 1.364746094,
+          "observed_fb": 0.743634096,
+          "an_v15_asymptotic_expected_fb": 0.695273,
+          "expected_vs_an_percent": -3.927,
+          "an_v15_asymptotic_observed_fb": 0.773274,
+          "observed_vs_an_percent": -3.833,
+          "publication_full_cls_expected_fb": 0.67383,
+          "expected_vs_publication_full_cls_percent": -0.87,
+          "publication_full_cls_observed_fb": 0.76005,
+          "observed_vs_publication_full_cls_percent": -2.16
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 750,
+          "expected_minus2sigma_fb": 0.169754028,
+          "expected_minus1sigma_fb": 0.2350775,
+          "expected_median_fb": 0.34765625,
+          "expected_plus1sigma_fb": 0.526420951,
+          "expected_plus2sigma_fb": 0.777283669,
+          "observed_fb": 0.416613834,
+          "an_v15_asymptotic_expected_fb": 0.351588,
+          "expected_vs_an_percent": -1.118,
+          "an_v15_asymptotic_observed_fb": 0.422087,
+          "observed_vs_an_percent": -1.297,
+          "publication_full_cls_expected_fb": 0.339503,
+          "expected_vs_publication_full_cls_percent": 2.402,
+          "publication_full_cls_observed_fb": 0.437541,
+          "observed_vs_publication_full_cls_percent": -4.783
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1000,
+          "expected_minus2sigma_fb": 0.090953827,
+          "expected_minus1sigma_fb": 0.131418973,
+          "expected_median_fb": 0.206054688,
+          "expected_plus1sigma_fb": 0.337469548,
+          "expected_plus2sigma_fb": 0.531717122,
+          "observed_fb": 0.211119597,
+          "an_v15_asymptotic_expected_fb": 0.202097,
+          "expected_vs_an_percent": 1.958,
+          "an_v15_asymptotic_observed_fb": 0.206299,
+          "observed_vs_an_percent": 2.337,
+          "publication_full_cls_expected_fb": 0.217045,
+          "expected_vs_publication_full_cls_percent": -5.064,
+          "publication_full_cls_observed_fb": 0.221681,
+          "observed_vs_publication_full_cls_percent": -4.764
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1250,
+          "expected_minus2sigma_fb": 0.099582672,
+          "expected_minus1sigma_fb": 0.143461287,
+          "expected_median_fb": 0.221679688,
+          "expected_plus1sigma_fb": 0.355990648,
+          "expected_plus2sigma_fb": 0.552321017,
+          "observed_fb": 0.190336992,
+          "an_v15_asymptotic_expected_fb": 0.219697,
+          "expected_vs_an_percent": 0.902,
+          "an_v15_asymptotic_observed_fb": 0.188995,
+          "observed_vs_an_percent": 0.71,
+          "publication_full_cls_expected_fb": 0.220943,
+          "expected_vs_publication_full_cls_percent": 0.333,
+          "publication_full_cls_observed_fb": 0.205749,
+          "observed_vs_publication_full_cls_percent": -7.491
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2000,
+          "expected_minus2sigma_fb": 0.097389221,
+          "expected_minus1sigma_fb": 0.140301347,
+          "expected_median_fb": 0.216796875,
+          "expected_plus1sigma_fb": 0.348149449,
+          "expected_plus2sigma_fb": 0.540155351,
+          "observed_fb": 0.185655153,
+          "an_v15_asymptotic_expected_fb": 0.217794,
+          "expected_vs_an_percent": -0.458,
+          "an_v15_asymptotic_observed_fb": 0.185895,
+          "observed_vs_an_percent": -0.129,
+          "publication_full_cls_expected_fb": 0.207488,
+          "expected_vs_publication_full_cls_percent": 4.486,
+          "publication_full_cls_observed_fb": 0.198486,
+          "observed_vs_publication_full_cls_percent": -6.464
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2500,
+          "expected_minus2sigma_fb": 0.096511841,
+          "expected_minus1sigma_fb": 0.139037371,
+          "expected_median_fb": 0.21484375,
+          "expected_plus1sigma_fb": 0.346725702,
+          "expected_plus2sigma_fb": 0.53594476,
+          "observed_fb": 0.184215286,
+          "an_v15_asymptotic_expected_fb": 0.216795,
+          "expected_vs_an_percent": -0.9,
+          "an_v15_asymptotic_observed_fb": 0.185397,
+          "observed_vs_an_percent": -0.637,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3000,
+          "expected_minus2sigma_fb": 0.096511841,
+          "expected_minus1sigma_fb": 0.138112903,
+          "expected_median_fb": 0.21484375,
+          "expected_plus1sigma_fb": 0.343300223,
+          "expected_plus2sigma_fb": 0.534633458,
+          "observed_fb": 0.183740314,
+          "an_v15_asymptotic_expected_fb": 0.215793,
+          "expected_vs_an_percent": -0.44,
+          "an_v15_asymptotic_observed_fb": 0.184394,
+          "observed_vs_an_percent": -0.355,
+          "publication_full_cls_expected_fb": 0.210944,
+          "expected_vs_publication_full_cls_percent": 1.849,
+          "publication_full_cls_observed_fb": 0.199428,
+          "observed_vs_publication_full_cls_percent": -7.866
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3500,
+          "expected_minus2sigma_fb": 0.096511841,
+          "expected_minus1sigma_fb": 0.139037371,
+          "expected_median_fb": 0.21484375,
+          "expected_plus1sigma_fb": 0.346725702,
+          "expected_plus2sigma_fb": 0.53594476,
+          "observed_fb": 0.184215286,
+          "an_v15_asymptotic_expected_fb": 0.214796,
+          "expected_vs_an_percent": 0.022,
+          "an_v15_asymptotic_observed_fb": 0.183895,
+          "observed_vs_an_percent": 0.174,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4000,
+          "expected_minus2sigma_fb": 0.097389221,
+          "expected_minus1sigma_fb": 0.140301347,
+          "expected_median_fb": 0.216796875,
+          "expected_plus1sigma_fb": 0.348149449,
+          "expected_plus2sigma_fb": 0.540155351,
+          "observed_fb": 0.185644861,
+          "an_v15_asymptotic_expected_fb": 0.215793,
+          "expected_vs_an_percent": 0.465,
+          "an_v15_asymptotic_observed_fb": 0.184699,
+          "observed_vs_an_percent": 0.512,
+          "publication_full_cls_expected_fb": 0.210365,
+          "expected_vs_publication_full_cls_percent": 3.057,
+          "publication_full_cls_observed_fb": 0.199641,
+          "observed_vs_publication_full_cls_percent": -7.011
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4500,
+          "expected_minus2sigma_fb": 0.098705292,
+          "expected_minus1sigma_fb": 0.142197311,
+          "expected_median_fb": 0.219726562,
+          "expected_plus1sigma_fb": 0.352854162,
+          "expected_plus2sigma_fb": 0.547454774,
+          "observed_fb": 0.18868492,
+          "an_v15_asymptotic_expected_fb": 0.218798,
+          "expected_vs_an_percent": 0.424,
+          "an_v15_asymptotic_observed_fb": 0.188097,
+          "observed_vs_an_percent": 0.313,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 5000,
+          "expected_minus2sigma_fb": 0.100460052,
+          "expected_minus1sigma_fb": 0.144725263,
+          "expected_median_fb": 0.223632812,
+          "expected_plus1sigma_fb": 0.359127134,
+          "expected_plus2sigma_fb": 0.557187259,
+          "observed_fb": 0.192215759,
+          "an_v15_asymptotic_expected_fb": 0.225597,
+          "expected_vs_an_percent": -0.871,
+          "an_v15_asymptotic_observed_fb": 0.193295,
+          "observed_vs_an_percent": -0.558,
+          "publication_full_cls_expected_fb": 0.229949,
+          "expected_vs_publication_full_cls_percent": -2.747,
+          "publication_full_cls_observed_fb": 0.210013,
+          "observed_vs_publication_full_cls_percent": -8.474
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 250,
+          "expected_minus2sigma_fb": 0.873809814,
+          "expected_minus1sigma_fb": 1.170295238,
+          "expected_median_fb": 1.6328125,
+          "expected_plus1sigma_fb": 2.316200972,
+          "expected_plus2sigma_fb": 3.154343128,
+          "observed_fb": 1.122366772,
+          "an_v15_asymptotic_expected_fb": 1.624925,
+          "expected_vs_an_percent": 0.485,
+          "an_v15_asymptotic_observed_fb": 1.093363,
+          "observed_vs_an_percent": 2.653,
+          "publication_full_cls_expected_fb": 1.617279,
+          "expected_vs_publication_full_cls_percent": 0.96,
+          "publication_full_cls_observed_fb": 1.128209,
+          "observed_vs_publication_full_cls_percent": -0.518
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 500,
+          "expected_minus2sigma_fb": 0.267791748,
+          "expected_minus1sigma_fb": 0.367151499,
+          "expected_median_fb": 0.52734375,
+          "expected_plus1sigma_fb": 0.773279488,
+          "expected_plus2sigma_fb": 1.100857139,
+          "observed_fb": 0.648340825,
+          "an_v15_asymptotic_expected_fb": 0.556585,
+          "expected_vs_an_percent": -5.254,
+          "an_v15_asymptotic_observed_fb": 0.672781,
+          "observed_vs_an_percent": -3.633,
+          "publication_full_cls_expected_fb": 0.525175,
+          "expected_vs_publication_full_cls_percent": 0.413,
+          "publication_full_cls_observed_fb": 0.66665,
+          "observed_vs_publication_full_cls_percent": -2.746
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 750,
+          "expected_minus2sigma_fb": 0.164382935,
+          "expected_minus1sigma_fb": 0.226658463,
+          "expected_median_fb": 0.333984375,
+          "expected_plus1sigma_fb": 0.504387677,
+          "expected_plus2sigma_fb": 0.738026619,
+          "observed_fb": 0.361218678,
+          "an_v15_asymptotic_expected_fb": 0.338889,
+          "expected_vs_an_percent": -1.447,
+          "an_v15_asymptotic_observed_fb": 0.36249,
+          "observed_vs_an_percent": -0.351,
+          "publication_full_cls_expected_fb": 0.342023,
+          "expected_vs_publication_full_cls_percent": -2.35,
+          "publication_full_cls_observed_fb": 0.372386,
+          "observed_vs_publication_full_cls_percent": -2.999
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1000,
+          "expected_minus2sigma_fb": 0.080322266,
+          "expected_minus1sigma_fb": 0.116628647,
+          "expected_median_fb": 0.18359375,
+          "expected_plus1sigma_fb": 0.300683767,
+          "expected_plus2sigma_fb": 0.475769907,
+          "observed_fb": 0.122808429,
+          "an_v15_asymptotic_expected_fb": 0.177699,
+          "expected_vs_an_percent": 3.317,
+          "an_v15_asymptotic_observed_fb": 0.118199,
+          "observed_vs_an_percent": 3.9,
+          "publication_full_cls_expected_fb": 0.188582,
+          "expected_vs_publication_full_cls_percent": -2.645,
+          "publication_full_cls_observed_fb": 0.148267,
+          "observed_vs_publication_full_cls_percent": -17.171
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1250,
+          "expected_minus2sigma_fb": 0.085105896,
+          "expected_minus1sigma_fb": 0.121790469,
+          "expected_median_fb": 0.189453125,
+          "expected_plus1sigma_fb": 0.302728355,
+          "expected_plus2sigma_fb": 0.471449465,
+          "observed_fb": 0.269376288,
+          "an_v15_asymptotic_expected_fb": 0.192396,
+          "expected_vs_an_percent": -1.53,
+          "an_v15_asymptotic_observed_fb": 0.272099,
+          "observed_vs_an_percent": -1.001,
+          "publication_full_cls_expected_fb": 0.187967,
+          "expected_vs_publication_full_cls_percent": 0.791,
+          "publication_full_cls_observed_fb": 0.274962,
+          "observed_vs_publication_full_cls_percent": -2.031
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2000,
+          "expected_minus2sigma_fb": 0.084447861,
+          "expected_minus1sigma_fb": 0.121657699,
+          "expected_median_fb": 0.187988281,
+          "expected_plus1sigma_fb": 0.300387681,
+          "expected_plus2sigma_fb": 0.467804253,
+          "observed_fb": 0.267557389,
+          "an_v15_asymptotic_expected_fb": 0.188995,
+          "expected_vs_an_percent": -0.533,
+          "an_v15_asymptotic_observed_fb": 0.267096,
+          "observed_vs_an_percent": 0.173,
+          "publication_full_cls_expected_fb": 0.182101,
+          "expected_vs_publication_full_cls_percent": 3.233,
+          "publication_full_cls_observed_fb": 0.273314,
+          "observed_vs_publication_full_cls_percent": -2.106
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2500,
+          "expected_minus2sigma_fb": 0.084447861,
+          "expected_minus1sigma_fb": 0.121657699,
+          "expected_median_fb": 0.187988281,
+          "expected_plus1sigma_fb": 0.300387681,
+          "expected_plus2sigma_fb": 0.467804253,
+          "observed_fb": 0.267519759,
+          "an_v15_asymptotic_expected_fb": 0.189496,
+          "expected_vs_an_percent": -0.796,
+          "an_v15_asymptotic_observed_fb": 0.267892,
+          "observed_vs_an_percent": -0.139,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3000,
+          "expected_minus2sigma_fb": 0.084667206,
+          "expected_minus1sigma_fb": 0.121973693,
+          "expected_median_fb": 0.188476562,
+          "expected_plus1sigma_fb": 0.301167905,
+          "expected_plus2sigma_fb": 0.469019324,
+          "observed_fb": 0.268387971,
+          "an_v15_asymptotic_expected_fb": 0.190395,
+          "expected_vs_an_percent": -1.008,
+          "an_v15_asymptotic_observed_fb": 0.268798,
+          "observed_vs_an_percent": -0.153,
+          "publication_full_cls_expected_fb": 0.19241,
+          "expected_vs_publication_full_cls_percent": -2.044,
+          "publication_full_cls_observed_fb": 0.273961,
+          "observed_vs_publication_full_cls_percent": -2.034
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3500,
+          "expected_minus2sigma_fb": 0.085845947,
+          "expected_minus1sigma_fb": 0.122270346,
+          "expected_median_fb": 0.189453125,
+          "expected_plus1sigma_fb": 0.304238707,
+          "expected_plus2sigma_fb": 0.472027659,
+          "observed_fb": 0.270205503,
+          "an_v15_asymptotic_expected_fb": 0.191399,
+          "expected_vs_an_percent": -1.017,
+          "an_v15_asymptotic_observed_fb": 0.270197,
+          "observed_vs_an_percent": 0.003,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4000,
+          "expected_minus2sigma_fb": 0.086202621,
+          "expected_minus1sigma_fb": 0.124185652,
+          "expected_median_fb": 0.191894531,
+          "expected_plus1sigma_fb": 0.306629509,
+          "expected_plus2sigma_fb": 0.477524847,
+          "observed_fb": 0.273011428,
+          "an_v15_asymptotic_expected_fb": 0.192899,
+          "expected_vs_an_percent": -0.521,
+          "an_v15_asymptotic_observed_fb": 0.272595,
+          "observed_vs_an_percent": 0.153,
+          "publication_full_cls_expected_fb": 0.19489,
+          "expected_vs_publication_full_cls_percent": -1.537,
+          "publication_full_cls_observed_fb": 0.281593,
+          "observed_vs_publication_full_cls_percent": -3.048
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4500,
+          "expected_minus2sigma_fb": 0.087299347,
+          "expected_minus1sigma_fb": 0.125765622,
+          "expected_median_fb": 0.194335938,
+          "expected_plus1sigma_fb": 0.312079906,
+          "expected_plus2sigma_fb": 0.484193325,
+          "observed_fb": 0.276854202,
+          "an_v15_asymptotic_expected_fb": 0.195294,
+          "expected_vs_an_percent": -0.491,
+          "an_v15_asymptotic_observed_fb": 0.276198,
+          "observed_vs_an_percent": 0.238,
+          "publication_full_cls_expected_fb": null,
+          "expected_vs_publication_full_cls_percent": null,
+          "publication_full_cls_observed_fb": null,
+          "observed_vs_publication_full_cls_percent": null
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 5000,
+          "expected_minus2sigma_fb": 0.089054108,
+          "expected_minus1sigma_fb": 0.127440542,
+          "expected_median_fb": 0.198242188,
+          "expected_plus1sigma_fb": 0.316772461,
+          "expected_plus2sigma_fb": 0.493320853,
+          "observed_fb": 0.28183451,
+          "an_v15_asymptotic_expected_fb": 0.198197,
+          "expected_vs_an_percent": 0.023,
+          "an_v15_asymptotic_observed_fb": 0.280796,
+          "observed_vs_an_percent": 0.37,
+          "publication_full_cls_expected_fb": 0.199938,
+          "expected_vs_publication_full_cls_percent": -0.848,
+          "publication_full_cls_observed_fb": 0.284198,
+          "observed_vs_publication_full_cls_percent": -0.832
+        }
+      ],
+      "an_curve_comparison": [
+        {
+          "channel": "eeg",
+          "mass_GeV": 250,
+          "series": "Expected",
+          "delta_percent": 2.765,
+          "reproduced_expected_fb": 2.6171875,
+          "reproduced_observed_fb": 2.454485031,
+          "an_expected_fb": 2.54678,
+          "an_observed_fb": 2.390514
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 250,
+          "series": "Observed",
+          "delta_percent": 2.676,
+          "reproduced_expected_fb": 2.6171875,
+          "reproduced_observed_fb": 2.454485031,
+          "an_expected_fb": 2.54678,
+          "an_observed_fb": 2.390514
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 500,
+          "series": "Expected",
+          "delta_percent": -3.927,
+          "reproduced_expected_fb": 0.66796875,
+          "reproduced_observed_fb": 0.743634096,
+          "an_expected_fb": 0.695273,
+          "an_observed_fb": 0.773274
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 500,
+          "series": "Observed",
+          "delta_percent": -3.833,
+          "reproduced_expected_fb": 0.66796875,
+          "reproduced_observed_fb": 0.743634096,
+          "an_expected_fb": 0.695273,
+          "an_observed_fb": 0.773274
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 750,
+          "series": "Expected",
+          "delta_percent": -1.118,
+          "reproduced_expected_fb": 0.34765625,
+          "reproduced_observed_fb": 0.416613834,
+          "an_expected_fb": 0.351588,
+          "an_observed_fb": 0.422087
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 750,
+          "series": "Observed",
+          "delta_percent": -1.297,
+          "reproduced_expected_fb": 0.34765625,
+          "reproduced_observed_fb": 0.416613834,
+          "an_expected_fb": 0.351588,
+          "an_observed_fb": 0.422087
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1000,
+          "series": "Expected",
+          "delta_percent": 1.958,
+          "reproduced_expected_fb": 0.206054688,
+          "reproduced_observed_fb": 0.211119597,
+          "an_expected_fb": 0.202097,
+          "an_observed_fb": 0.206299
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1000,
+          "series": "Observed",
+          "delta_percent": 2.337,
+          "reproduced_expected_fb": 0.206054688,
+          "reproduced_observed_fb": 0.211119597,
+          "an_expected_fb": 0.202097,
+          "an_observed_fb": 0.206299
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1250,
+          "series": "Expected",
+          "delta_percent": 0.902,
+          "reproduced_expected_fb": 0.221679688,
+          "reproduced_observed_fb": 0.190336992,
+          "an_expected_fb": 0.219697,
+          "an_observed_fb": 0.188995
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 1250,
+          "series": "Observed",
+          "delta_percent": 0.71,
+          "reproduced_expected_fb": 0.221679688,
+          "reproduced_observed_fb": 0.190336992,
+          "an_expected_fb": 0.219697,
+          "an_observed_fb": 0.188995
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2000,
+          "series": "Expected",
+          "delta_percent": -0.458,
+          "reproduced_expected_fb": 0.216796875,
+          "reproduced_observed_fb": 0.185655153,
+          "an_expected_fb": 0.217794,
+          "an_observed_fb": 0.185895
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2000,
+          "series": "Observed",
+          "delta_percent": -0.129,
+          "reproduced_expected_fb": 0.216796875,
+          "reproduced_observed_fb": 0.185655153,
+          "an_expected_fb": 0.217794,
+          "an_observed_fb": 0.185895
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2500,
+          "series": "Expected",
+          "delta_percent": -0.9,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.184215286,
+          "an_expected_fb": 0.216795,
+          "an_observed_fb": 0.185397
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 2500,
+          "series": "Observed",
+          "delta_percent": -0.637,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.184215286,
+          "an_expected_fb": 0.216795,
+          "an_observed_fb": 0.185397
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3000,
+          "series": "Expected",
+          "delta_percent": -0.44,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.183740314,
+          "an_expected_fb": 0.215793,
+          "an_observed_fb": 0.184394
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3000,
+          "series": "Observed",
+          "delta_percent": -0.355,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.183740314,
+          "an_expected_fb": 0.215793,
+          "an_observed_fb": 0.184394
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3500,
+          "series": "Expected",
+          "delta_percent": 0.022,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.184215286,
+          "an_expected_fb": 0.214796,
+          "an_observed_fb": 0.183895
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 3500,
+          "series": "Observed",
+          "delta_percent": 0.174,
+          "reproduced_expected_fb": 0.21484375,
+          "reproduced_observed_fb": 0.184215286,
+          "an_expected_fb": 0.214796,
+          "an_observed_fb": 0.183895
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4000,
+          "series": "Expected",
+          "delta_percent": 0.465,
+          "reproduced_expected_fb": 0.216796875,
+          "reproduced_observed_fb": 0.185644861,
+          "an_expected_fb": 0.215793,
+          "an_observed_fb": 0.184699
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4000,
+          "series": "Observed",
+          "delta_percent": 0.512,
+          "reproduced_expected_fb": 0.216796875,
+          "reproduced_observed_fb": 0.185644861,
+          "an_expected_fb": 0.215793,
+          "an_observed_fb": 0.184699
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4500,
+          "series": "Expected",
+          "delta_percent": 0.424,
+          "reproduced_expected_fb": 0.219726562,
+          "reproduced_observed_fb": 0.18868492,
+          "an_expected_fb": 0.218798,
+          "an_observed_fb": 0.188097
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 4500,
+          "series": "Observed",
+          "delta_percent": 0.313,
+          "reproduced_expected_fb": 0.219726562,
+          "reproduced_observed_fb": 0.18868492,
+          "an_expected_fb": 0.218798,
+          "an_observed_fb": 0.188097
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 5000,
+          "series": "Expected",
+          "delta_percent": -0.871,
+          "reproduced_expected_fb": 0.223632812,
+          "reproduced_observed_fb": 0.192215759,
+          "an_expected_fb": 0.225597,
+          "an_observed_fb": 0.193295
+        },
+        {
+          "channel": "eeg",
+          "mass_GeV": 5000,
+          "series": "Observed",
+          "delta_percent": -0.558,
+          "reproduced_expected_fb": 0.223632812,
+          "reproduced_observed_fb": 0.192215759,
+          "an_expected_fb": 0.225597,
+          "an_observed_fb": 0.193295
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 250,
+          "series": "Expected",
+          "delta_percent": 0.485,
+          "reproduced_expected_fb": 1.6328125,
+          "reproduced_observed_fb": 1.122366772,
+          "an_expected_fb": 1.624925,
+          "an_observed_fb": 1.093363
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 250,
+          "series": "Observed",
+          "delta_percent": 2.653,
+          "reproduced_expected_fb": 1.6328125,
+          "reproduced_observed_fb": 1.122366772,
+          "an_expected_fb": 1.624925,
+          "an_observed_fb": 1.093363
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 500,
+          "series": "Expected",
+          "delta_percent": -5.254,
+          "reproduced_expected_fb": 0.52734375,
+          "reproduced_observed_fb": 0.648340825,
+          "an_expected_fb": 0.556585,
+          "an_observed_fb": 0.672781
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 500,
+          "series": "Observed",
+          "delta_percent": -3.633,
+          "reproduced_expected_fb": 0.52734375,
+          "reproduced_observed_fb": 0.648340825,
+          "an_expected_fb": 0.556585,
+          "an_observed_fb": 0.672781
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 750,
+          "series": "Expected",
+          "delta_percent": -1.447,
+          "reproduced_expected_fb": 0.333984375,
+          "reproduced_observed_fb": 0.361218678,
+          "an_expected_fb": 0.338889,
+          "an_observed_fb": 0.36249
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 750,
+          "series": "Observed",
+          "delta_percent": -0.351,
+          "reproduced_expected_fb": 0.333984375,
+          "reproduced_observed_fb": 0.361218678,
+          "an_expected_fb": 0.338889,
+          "an_observed_fb": 0.36249
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1000,
+          "series": "Expected",
+          "delta_percent": 3.317,
+          "reproduced_expected_fb": 0.18359375,
+          "reproduced_observed_fb": 0.122808429,
+          "an_expected_fb": 0.177699,
+          "an_observed_fb": 0.118199
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1000,
+          "series": "Observed",
+          "delta_percent": 3.9,
+          "reproduced_expected_fb": 0.18359375,
+          "reproduced_observed_fb": 0.122808429,
+          "an_expected_fb": 0.177699,
+          "an_observed_fb": 0.118199
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1250,
+          "series": "Expected",
+          "delta_percent": -1.53,
+          "reproduced_expected_fb": 0.189453125,
+          "reproduced_observed_fb": 0.269376288,
+          "an_expected_fb": 0.192396,
+          "an_observed_fb": 0.272099
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 1250,
+          "series": "Observed",
+          "delta_percent": -1.001,
+          "reproduced_expected_fb": 0.189453125,
+          "reproduced_observed_fb": 0.269376288,
+          "an_expected_fb": 0.192396,
+          "an_observed_fb": 0.272099
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2000,
+          "series": "Expected",
+          "delta_percent": -0.533,
+          "reproduced_expected_fb": 0.187988281,
+          "reproduced_observed_fb": 0.267557389,
+          "an_expected_fb": 0.188995,
+          "an_observed_fb": 0.267096
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2000,
+          "series": "Observed",
+          "delta_percent": 0.173,
+          "reproduced_expected_fb": 0.187988281,
+          "reproduced_observed_fb": 0.267557389,
+          "an_expected_fb": 0.188995,
+          "an_observed_fb": 0.267096
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2500,
+          "series": "Expected",
+          "delta_percent": -0.796,
+          "reproduced_expected_fb": 0.187988281,
+          "reproduced_observed_fb": 0.267519759,
+          "an_expected_fb": 0.189496,
+          "an_observed_fb": 0.267892
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 2500,
+          "series": "Observed",
+          "delta_percent": -0.139,
+          "reproduced_expected_fb": 0.187988281,
+          "reproduced_observed_fb": 0.267519759,
+          "an_expected_fb": 0.189496,
+          "an_observed_fb": 0.267892
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3000,
+          "series": "Expected",
+          "delta_percent": -1.008,
+          "reproduced_expected_fb": 0.188476562,
+          "reproduced_observed_fb": 0.268387971,
+          "an_expected_fb": 0.190395,
+          "an_observed_fb": 0.268798
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3000,
+          "series": "Observed",
+          "delta_percent": -0.153,
+          "reproduced_expected_fb": 0.188476562,
+          "reproduced_observed_fb": 0.268387971,
+          "an_expected_fb": 0.190395,
+          "an_observed_fb": 0.268798
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3500,
+          "series": "Expected",
+          "delta_percent": -1.017,
+          "reproduced_expected_fb": 0.189453125,
+          "reproduced_observed_fb": 0.270205503,
+          "an_expected_fb": 0.191399,
+          "an_observed_fb": 0.270197
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 3500,
+          "series": "Observed",
+          "delta_percent": 0.003,
+          "reproduced_expected_fb": 0.189453125,
+          "reproduced_observed_fb": 0.270205503,
+          "an_expected_fb": 0.191399,
+          "an_observed_fb": 0.270197
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4000,
+          "series": "Expected",
+          "delta_percent": -0.521,
+          "reproduced_expected_fb": 0.191894531,
+          "reproduced_observed_fb": 0.273011428,
+          "an_expected_fb": 0.192899,
+          "an_observed_fb": 0.272595
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4000,
+          "series": "Observed",
+          "delta_percent": 0.153,
+          "reproduced_expected_fb": 0.191894531,
+          "reproduced_observed_fb": 0.273011428,
+          "an_expected_fb": 0.192899,
+          "an_observed_fb": 0.272595
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4500,
+          "series": "Expected",
+          "delta_percent": -0.491,
+          "reproduced_expected_fb": 0.194335938,
+          "reproduced_observed_fb": 0.276854202,
+          "an_expected_fb": 0.195294,
+          "an_observed_fb": 0.276198
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 4500,
+          "series": "Observed",
+          "delta_percent": 0.238,
+          "reproduced_expected_fb": 0.194335938,
+          "reproduced_observed_fb": 0.276854202,
+          "an_expected_fb": 0.195294,
+          "an_observed_fb": 0.276198
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 5000,
+          "series": "Expected",
+          "delta_percent": 0.023,
+          "reproduced_expected_fb": 0.198242188,
+          "reproduced_observed_fb": 0.28183451,
+          "an_expected_fb": 0.198197,
+          "an_observed_fb": 0.280796
+        },
+        {
+          "channel": "mmg",
+          "mass_GeV": 5000,
+          "series": "Observed",
+          "delta_percent": 0.37,
+          "reproduced_expected_fb": 0.198242188,
+          "reproduced_observed_fb": 0.28183451,
+          "an_expected_fb": 0.198197,
+          "an_observed_fb": 0.280796
+        }
+      ]
+    },
+    "accessIssues": [
+      {
+        "id": "full_cls_configuration",
+        "scope": "Exact final-publication reproduction",
+        "sourceId": "method_notes",
+        "message": "The historical full-CLs toy/grid configuration has not been recovered; staged Condor production is deferred."
+      },
+      {
+        "id": "nuisance_definition",
+        "scope": "Authoritative 2016 model status",
+        "sourceId": "nuisance_source",
+        "dataset": "nuisance_mismatches",
+        "message": "Three card lnN assignments differ from publication Table 1 and require an analysis decision."
+      }
+    ]
+  },
+  "sources": [
+    {
+      "id": "summary_source",
+      "label": "2016 validation summary",
+      "path": "summary.json",
+      "query": {
+        "engine": "DuckDB",
+        "sql": "SELECT * FROM read_json_auto('summary.json')",
+        "description": "Aggregate checks produced by validate_2016_reproduction.py",
+        "language": "python",
+        "tables_used": [
+          "summary.json"
+        ],
+        "filters": [
+          "2016 eeg and mmg; 250--5000 GeV common grid"
+        ],
+        "metric_definitions": [
+          "AN curve delta = 100 * (reproduced AsymptoticLimits / vector-digitized AN v15 value - 1)",
+          "A reproduction point passes when all expected quantiles are finite and ordered"
+        ]
+      }
+    },
+    {
+      "id": "limit_source",
+      "label": "2016 AsymptoticLimits reproduction",
+      "path": "limit_reproduction.csv",
+      "query": {
+        "engine": "DuckDB",
+        "sql": "SELECT * FROM read_csv_auto('limit_reproduction.csv', header = true)",
+        "description": "Combine output quantiles joined to AN v15 and final-publication vector references",
+        "language": "python",
+        "tables_used": [
+          "limit_reproduction.csv"
+        ],
+        "filters": [
+          "12 masses per channel; no 5500 or 6000 GeV input"
+        ],
+        "metric_definitions": [
+          "All cross-section limits are in fb",
+          "Final-publication deltas compare unlike methods and are diagnostic only"
+        ]
+      }
+    },
+    {
+      "id": "card_source",
+      "label": "Recovered cards versus final publication tables",
+      "path": "card_vs_publication.csv",
+      "query": {
+        "engine": "DuckDB",
+        "sql": "SELECT * FROM read_csv_auto('card_vs_publication.csv', header = true)",
+        "description": "Card observations, rates, acceptance-efficiency conversion, hashes, and rounded publication checks",
+        "language": "python",
+        "tables_used": [
+          "card_vs_publication.csv"
+        ],
+        "filters": [
+          "Published common-grid rows and the >1000 GeV counting window"
+        ],
+        "metric_definitions": [
+          "Card acceptance times efficiency = signal rate / 35.9 fb^-1",
+          "Publication comparisons use the precision printed in JHEP Tables 2 and 3"
+        ]
+      }
+    },
+    {
+      "id": "nuisance_source",
+      "label": "Recovered nuisance assignments versus publication Table 1",
+      "path": "nuisance_vs_publication.csv",
+      "query": {
+        "engine": "DuckDB",
+        "sql": "SELECT * FROM read_csv_auto('nuisance_vs_publication.csv', header = true)",
+        "description": "Mass-independent lnN assignments compared with final publication percentages",
+        "language": "python",
+        "tables_used": [
+          "nuisance_vs_publication.csv"
+        ],
+        "filters": [
+          "Signal and prompt-photon nuisance rows represented in the recovered cards"
+        ],
+        "metric_definitions": [
+          "Card percent = 100 * (lnN factor - 1)"
+        ]
+      }
+    },
+    {
+      "id": "publication_source",
+      "label": "CMS-EXO-18-004 publication page",
+      "href": "https://cms-results.web.cern.ch/cms-results/public-results/publications/EXO-18-004/index.html"
+    },
+    {
+      "id": "method_notes",
+      "label": "Source and method notes",
+      "path": "source_notes.md"
+    }
+  ]
+}

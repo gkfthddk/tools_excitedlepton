@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Audit authoritative 2016 cards and prepare a guarded Full Run 2 combination.
+"""Audit 2016 cards and prepare a guarded Full Run 2 combination.
 
-This tool refuses to infer nuisance correlations. A validated 2016 manifest
-and an explicit classification of every 2016 nuisance are required before it
-calls ``combineCards.py``.
+This tool refuses to infer nuisance correlations. By default, a validated 2016
+manifest is required. A deliberately separate provisional mode permits a
+workflow test while keeping the resulting cards ineligible for physics use.
+An explicit classification of every 2016 nuisance is always required before
+the tool calls ``combineCards.py``.
 """
 
 from __future__ import annotations
@@ -113,6 +115,7 @@ def load_manifest(
     path: Path,
     expected_lumi: float,
     lumi_tolerance: float,
+    required_status: str = "validated",
 ) -> dict[tuple[str, int], ManifestEntry]:
     required = {
         "channel", "mass_GeV", "card_path", "sha256", "analysis_id",
@@ -145,8 +148,10 @@ def load_manifest(
             raise ValidationError(f"{path}:{row_number}: mass and luminosity must be positive")
         if key in entries:
             raise ValidationError(f"{path}:{row_number}: duplicate channel/mass {key}")
-        if entry.verification_status != "validated":
-            raise ValidationError(f"{path}:{row_number}: verification_status must be 'validated'")
+        if entry.verification_status != required_status:
+            raise ValidationError(
+                f"{path}:{row_number}: verification_status must be {required_status!r}"
+            )
         if not entry.analysis_id:
             raise ValidationError(f"{path}:{row_number}: analysis_id is required")
         if abs(luminosity - expected_lumi) > lumi_tolerance:
@@ -482,6 +487,7 @@ def prepare_cards(
     manifest_path: Path,
     policy_path: Path,
     mass_grid_mode: str,
+    provisional_workflow_test: bool = False,
 ) -> list[PreparedCard]:
     if output_dir.exists():
         raise ValidationError(f"output directory already exists: {output_dir}")
@@ -528,6 +534,12 @@ def prepare_cards(
                     f"combineCards.py failed for {channel} M={mass}:\n{result.stderr.strip()}"
                 )
             text = _replace_kmax_with_wildcard(result.stdout).rstrip() + "\n"
+            if provisional_workflow_test:
+                text = (
+                    "# PROVISIONAL FULL RUN 2 WORKFLOW TEST - NOT FOR PHYSICS USE\n"
+                    "# The recovered 2016 nuisance model is not yet authoritative.\n"
+                    + text
+                )
             if edits[key]:
                 text += "\n# Explicit Full Run 2 correlation policy\n"
                 text += "\n".join(edits[key]) + "\n"
@@ -544,7 +556,13 @@ def prepare_cards(
             )
 
         metadata = {
-            "status": "cards_prepared_not_limits_run",
+            "status": (
+                "provisional_workflow_test_cards_prepared_not_limits_run"
+                if provisional_workflow_test
+                else "cards_prepared_not_limits_run"
+            ),
+            "physics_use": "forbidden" if provisional_workflow_test else "requires_validation",
+            "provisional_workflow_test": provisional_workflow_test,
             "manifest": str(manifest_path.resolve()),
             "manifest_sha256": file_sha256(manifest_path),
             "correlation_policy": str(policy_path.resolve()),
@@ -596,13 +614,28 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="explicitly allow the validated 2016 grid to be a subset of the v5 grid",
     )
+    parser.add_argument(
+        "--allow-provisional-workflow-test",
+        action="store_true",
+        help=(
+            "accept only verification_status=provisional inputs and stamp every output "
+            "as a non-physics workflow test; the output directory name must contain "
+            "'workflow_test'"
+        ),
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        manifest = load_manifest(args.manifest, args.expected_2016_lumi, args.lumi_tolerance)
+        required_status = "provisional" if args.allow_provisional_workflow_test else "validated"
+        manifest = load_manifest(
+            args.manifest,
+            args.expected_2016_lumi,
+            args.lumi_tolerance,
+            required_status=required_status,
+        )
         policy = load_policy(args.correlations)
         cards_1718 = discover_1718_cards(args.cards_1718_base)
         edits = audit_inputs(
@@ -611,9 +644,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             policy,
             allow_mass_subset=args.allow_mass_subset,
         )
-        coverage = "the complete" if len(manifest) == len(cards_1718) else "a validated subset of the"
+        input_label = "provisional workflow-test" if args.allow_provisional_workflow_test else "authoritative"
+        coverage = "the complete" if len(manifest) == len(cards_1718) else "a subset of the"
         print(
-            f"Audit passed: {len(manifest)} authoritative 2016 cards cover {coverage} "
+            f"Audit passed: {len(manifest)} {input_label} 2016 cards cover {coverage} "
             f"{len(cards_1718)}-card 2017+2018 v5 grid."
         )
         if args.audit_only:
@@ -621,6 +655,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if args.output_dir is None:
             raise ValidationError("--output-dir is required unless --audit-only is used")
+        if (
+            args.allow_provisional_workflow_test
+            and "workflow_test" not in args.output_dir.name.lower()
+        ):
+            raise ValidationError(
+                "provisional output directory name must contain 'workflow_test'"
+            )
         prepared = prepare_cards(
             manifest,
             cards_1718,
@@ -629,7 +670,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.combine_cards,
             args.manifest,
             args.correlations,
-            "validated_2016_subset" if args.allow_mass_subset else "exact_v5_grid",
+            (
+                "provisional_2016_subset_workflow_test"
+                if args.allow_provisional_workflow_test and args.allow_mass_subset
+                else "provisional_exact_v5_grid_workflow_test"
+                if args.allow_provisional_workflow_test
+                else "validated_2016_subset"
+                if args.allow_mass_subset
+                else "exact_v5_grid"
+            ),
+            provisional_workflow_test=args.allow_provisional_workflow_test,
         )
         print(f"Prepared {len(prepared)} cards under {args.output_dir}.")
         print("No text2workspace, limits, or compositeness-scale conversion was run.")
