@@ -221,19 +221,25 @@ Generate the matching legacy-style compositeness-scale plots with:
 limit/draw_full_run2_workflow_test_compositeness.sh
 ```
 
-This uses the audited recovered mass-specific inverse-power formulas and the
-historical manual 6000 GeV prescription. It converts ten plotted points per
-channel. There are no recovered legacy coefficients at 2500, 3500, 4500, or
-5500 GeV, so those masses are recorded as skipped and are not synthesized.
-The 6000 GeV compositeness point is the tracked historical manual point and
-reuses the 5000 GeV Full Run 2 cross-section limit; it does not invert the
-2017+2018-only 6000 GeV cross-section result. CSV and JSON sidecars record the
-conversion method, skipped masses, extrapolated quantiles, and manual endpoint.
+This writes two variants per channel. The presentation version stops at 5000
+GeV, the highest mass with an actual 2016+2017+2018 combined limit, and does
+not add a manual endpoint. The legacy-comparison version includes the
+historical manual 6000 GeV prescription. There are no recovered legacy
+coefficients at 2500, 3500, 4500, or 5500 GeV, so those masses are recorded as
+skipped and are not synthesized. The 6000 GeV compositeness point in the
+legacy-comparison version reuses the 5000 GeV Full Run 2 cross-section limit;
+it does not invert the 2017+2018-only 6000 GeV cross-section result. CSV and
+JSON sidecars record the conversion method, skipped masses, extrapolated
+quantiles, and manual endpoint. These presentation figures suppress the
+internal conversion note; its provenance remains in the sidecars and in the
+legacy-comparison output filename.
 
 ```text
 limit/AN260710_limit_20260710/plots_fullrun2_workflow_test_v1/
-  compositeness_mixed_lumi_eeg_legacy_power.{csv,json,pdf,png}
-  compositeness_mixed_lumi_mmg_legacy_power.{csv,json,pdf,png}
+  compositeness_fullrun2_eeg_m5000.{csv,json,pdf,png}
+  compositeness_fullrun2_mmg_m5000.{csv,json,pdf,png}
+  compositeness_fullrun2_eeg_m6000_legacy_manual.{csv,json,pdf,png}
+  compositeness_fullrun2_mmg_m6000_legacy_manual.{csv,json,pdf,png}
 ```
 
 `prepare_full_run2_combination.py` supports channel-scoped renaming only for

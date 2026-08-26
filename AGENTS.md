@@ -307,18 +307,32 @@ The audited legacy inverse-power coefficients are tracked in
 `draw_compositeness_limits.py --conversion-mode legacy-power` mode reproduces
 the rounded mass-specific workbook formulas at the 11 available masses through
 5000 GeV. It may extrapolate in cross section as the legacy workbook did, but
-must record each extrapolated quantile in CSV/JSON and label the figure as a
-legacy power-law reproduction. The coefficient source uses cached workbook
-`average[fb]` values before the retained NLO k-factor, so this mode is an audit
-reproduction, not a replacement theory calculation. Do not synthesize a 5500
-or 6000 GeV fit; the legacy 6000 GeV point was a separate manual prescription.
+must record each extrapolated quantile in CSV/JSON. Audit plots show the legacy
+conversion label by default. Following the analysis-team presentation
+decision, presentation plots may pass `--hide-conversion-label`; this suppresses
+only the on-figure note and must not remove or alter the CSV/JSON provenance.
+The coefficient source uses cached workbook `average[fb]` values before the
+retained NLO k-factor, so this mode remains an audit reproduction rather than a
+replacement theory calculation. Do not synthesize a 5500 or 6000 GeV fit; the
+legacy 6000 GeV point was a separate manual prescription.
 
 When that exact historical endpoint is explicitly requested, use
 `--include-legacy-manual-6000` with `--conversion-mode legacy-power`. Its
 tracked source is `limit/legacy_compositeness_manual_points_230719.csv`; the
 output must record that the 6000 GeV row reuses the 5000 GeV cross-section
 limit, and it must not create a 5500 GeV point. Compositeness plots start their
-x-axis at 250 GeV by default.
+x-axis at 250 GeV by default. If the on-figure conversion note is suppressed,
+the presentation caption or accompanying documentation must still identify the
+manual endpoint before the 6000 GeV version is used outside an internal check.
+
+The current Full Run 2 presentation workflow writes two compositeness variants
+per channel. `compositeness_fullrun2_{eeg,mmg}_m5000` stops at the highest mass
+with an actual provisional 2016+2017+2018 combined limit and adds no manual
+endpoint. `compositeness_fullrun2_{eeg,mmg}_m6000_legacy_manual` is a separate
+legacy-comparison version using the tracked manual endpoint. Both use a
+0--50 TeV vertical range with 5 TeV major and 1 TeV minor ticks, matching the
+legacy plot. The plot script supports `--x-max` and filters both the conversion
+input and sidecar mass inventory at that value.
 
 `limit/draw_compositeness_limits.py --include-lambda-below-mass` may be used
 to retain bracketed results in the hatched `Lambda < M*` region for explicit
@@ -373,14 +387,56 @@ before labeling it complete.
 ## 2016 Scope
 
 The current AN and validated limit production cover 2017+2018 data only, with
-`101.2 fb^-1`. Recovered 2016 counting cards exist externally through 5000 GeV,
-but remain recovery inputs until their authoritative provenance and statistical
-content are fully validated. Do not append a 2016 card blindly. First validate
-the published 2016 datacard or equivalent statistical model, define every
-cross-year nuisance correlation, and check compatibility with the 2017+2018
-shape model. This is a statistical-combination task rather than a reason to
-redo the published 2016 analysis; it is still not just an unchecked
-`combineCards.py` invocation.
+`101.2 fb^-1`. Recovered 2016 counting cards exist externally through 5000 GeV.
+Their rounded observations and process rates agree with the final publication,
+and the 24-point 2016-only `AsymptoticLimits` reproduction agrees with the
+vector-digitized AN-2017/338 v15 curve within 5.254%. Three recovered nuisance
+values remain inconsistent with the final publication table: `lep_sf_eeg` is
+1.0% in the card versus 2.5% in the publication, and `pho_sf` is 1.0% versus
+1.5% in both channels. Do not silently edit these values. The recovered cards
+remain provisional until the analysis team either confirms them as the
+authoritative statistical input or supplies the final card-production
+explanation/model with recorded SHA-256 provenance.
+
+The temporary Full Run 2 workflow restoration is complete under the explicitly
+authorized provisional policy. It preserves the recovered 2016 nuisance
+values, applies the reviewed luminosity split, and keeps all other 2016
+nuisances independent of 2017+2018. The preparer produced 12 `eeg` and 12 `mmg`
+cards, representative `text2workspace.py`/limit checks passed, and all 24 blind
+expected Condor results contain five finite ordered quantiles with no configured
+failure signature. These files and plots are workflow tests with
+`physics_use=forbidden`, not physics results:
+
+```text
+limit/AN260710_limit_20260710/combined_fullrun2_workflow_test_v1/
+limit/AN260710_limit_20260710/outputs_fullrun2_workflow_test_v1/
+limit/AN260710_limit_20260710/plots_fullrun2_workflow_test_v1/
+```
+
+Promotion to a reviewed Full Run 2 expected result requires all of the
+following, not only a successful Combine scan:
+
+1. Approve the authoritative 2016 card content and manifest hashes, including
+   resolution of the three publication-table discrepancies.
+2. Classify every 2016 nuisance as correlated, same-name uncorrelated, or
+   explicitly 2016-only, while preserving the reviewed luminosity policy.
+3. Confirm the signal-normalization, branching-fraction, k-factor, process, and
+   counting-versus-shape conventions across the 2016 and 2017+2018 models.
+4. Regenerate fresh reviewed cards under `combined_fullrun2_v1`, validate
+   representative electron and muon workspaces, then run and validate all 24
+   blind expected limits.
+5. Perform the representative asymptotic-versus-toy checks required by the CMS
+   statistical-validation principles below.
+
+There is no recovered 2016 card at 5500 or 6000 GeV. The mass-dependent mixed
+plot may use validated 2017+2018 v5 results there only when its provenance
+records the dataset transition. Do not call those two points 137.1 fb^-1 Full
+Run 2 limits. The clean Full Run 2 compositeness presentation therefore stops
+at 5000 GeV; the 6000 GeV manual legacy-comparison plot is separate.
+
+This is a statistical-combination task rather than a reason to redo the
+published 2016 analysis, and it is not an unchecked `combineCards.py`
+invocation.
 
 For the 2016+2017+2018 luminosity treatment, use the analysis-team-provided CMS
 luminosity Twiki three-parameter recommendation exactly:
