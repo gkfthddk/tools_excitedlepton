@@ -1,0 +1,13 @@
+universe = vanilla
+executable = run_mass_job.sh
+arguments = $(mass)
+initialdir = /u/user/yulee/llgm/CMSSW_14_1_0_pre4/src/tools/sigfit/logcb_fft_test_260826
+output = logs/m$(mass).out
+error = logs/m$(mass).err
+log = logs/logcb_fft_test.log
+request_cpus = 1
+request_memory = 3000MB
+getenv = True
+should_transfer_files = NO
++JobBatchName = "llgm_logcbfft_18e"
+queue mass from masses.txt
