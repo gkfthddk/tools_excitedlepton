@@ -818,6 +818,7 @@ def draw_plot(
     partial: bool,
     conversion_mode: str,
     legacy_manual_included: bool,
+    show_conversion_label: bool,
     cms_extra_text: str,
     luminosity_label: str,
     x_min: float,
@@ -902,6 +903,8 @@ def draw_plot(
     ax.set_xticks(major_ticks)
     auto_y_max = max(band95_high) * 1.16
     ax.set_ylim(0, y_max if y_max is not None else auto_y_max)
+    ax.yaxis.set_major_locator(matplotlib.ticker.MultipleLocator(5.0))
+    ax.yaxis.set_minor_locator(matplotlib.ticker.MultipleLocator(1.0))
     ax.grid(False)
     ax.tick_params(
         axis="both", which="both", direction="in", top=True, right=True, labelsize=15
@@ -948,7 +951,7 @@ def draw_plot(
             rotation=18,
             alpha=0.82,
         )
-    if conversion_mode == "legacy-power":
+    if conversion_mode == "legacy-power" and show_conversion_label:
         reproduction_label = (
             "Legacy power-law + manual 6000 reproduction"
             if legacy_manual_included
@@ -1050,7 +1053,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cms-extra-text", default="Work in progress")
     parser.add_argument("--luminosity-label", default=r"101.2 fb$^{-1}$ (13 TeV)")
     parser.add_argument("--plot-title", default="Expected compositeness-scale limits")
+    parser.add_argument(
+        "--hide-conversion-label",
+        action="store_true",
+        help=(
+            "Hide the legacy-conversion note inside the figure; conversion and "
+            "manual-endpoint provenance remain in CSV/JSON outputs"
+        ),
+    )
     parser.add_argument("--x-min", type=float, default=250.0)
+    parser.add_argument(
+        "--x-max",
+        type=float,
+        help="Maximum plotted/input mass in GeV (default: largest limit mass)",
+    )
     parser.add_argument("--y-max", type=float)
     parser.add_argument("--dpi", type=int, default=240)
     parser.add_argument(
@@ -1075,6 +1091,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--dpi must be positive")
     if not math.isfinite(args.x_min) or args.x_min < 0:
         parser.error("--x-min must be finite and non-negative")
+    if args.x_max is not None and (
+        not math.isfinite(args.x_max) or args.x_max <= args.x_min
+    ):
+        parser.error("--x-max must be finite and greater than --x-min")
     if args.conversion_mode == "grid" and args.theory_grid is None:
         parser.error("--theory-grid is required with --conversion-mode grid")
     if args.conversion_mode == "legacy-power" and args.include_lambda_below_mass:
@@ -1094,6 +1114,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     try:
         limits = load_limit_rows(args.limits_csv)
+        if args.x_max is not None:
+            limits = [row for row in limits if row.mass_GeV <= args.x_max]
+            if not limits:
+                raise ValidationError(
+                    f"no limit masses remain at or below --x-max {args.x_max:g}"
+                )
         theory_path = args.theory_grid if args.conversion_mode == "grid" else None
         legacy_power_path = (
             args.legacy_power_fits if args.conversion_mode == "legacy-power" else None
@@ -1124,7 +1150,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 converted, skipped = append_legacy_manual_point(
                     limits, converted, skipped, legacy_manual_point
                 )
-        x_max = max(row.mass_GeV for row in limits)
+        x_max = args.x_max if args.x_max is not None else max(row.mass_GeV for row in limits)
         if args.x_min >= x_max:
             raise ValidationError(
                 f"--x-min ({args.x_min:g}) must be below x-axis maximum ({x_max:g})"
@@ -1159,6 +1185,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 partial=bool(skipped) and args.conversion_mode == "grid",
                 conversion_mode=args.conversion_mode,
                 legacy_manual_included=legacy_manual_point is not None,
+                show_conversion_label=not args.hide_conversion_label,
                 cms_extra_text=args.cms_extra_text,
                 luminosity_label=args.luminosity_label,
                 x_min=args.x_min,

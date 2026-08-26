@@ -34,7 +34,7 @@ python3 limit/draw_limits.py \
   --theory-y-column sigma_times_B_fb \
   --x-min 250 \
   --x-max 6000 \
-  --y-min 1e-3 \
+  --y-min 5e-3 \
   --y-max 1e1 \
   --output "${OUTPUT_DIR}/expected_limits_mixed_lumi.png" \
   --limits-csv-output-dir "${OUTPUT_DIR}" \
