@@ -1,5 +1,26 @@
 # Electron-trigger SF green-light validation
 
+## Internal prescription decision
+
+The analysis internally retains the legacy event prescription
+
+```text
+SF_event = SF_U(e1) * SF_U(e2),
+```
+
+where `U` is the `passingHLT2` unseeded-leg map. A final comparison against the
+factorized seeded/unseeded event-efficiency OR was performed on all 44 selected
+signal year-mass points. The maximum absolute signal-normalization differences
+were 0.00840% for 2017 and 0.00706% for 2018; the maximum populated-bin
+`m_eegamma` shape differences were 0.0143% and 0.00859%. All points passed the
+predeclared normalization and 0.1% shape criteria, with no invalid inputs or
+negative legacy-weight entries.
+
+The numerical record is under `outputs/signal_trigger_event_or/` and can be
+reproduced with `validate_signal_trigger_event_or.py`. This fixes the internal
+prescription but does not constitute the external electron-trigger
+scale-factor green light.
+
 This directory reconstructs the electron-trigger scale factor on the preserved
 legacy `SSBMiniTree` outputs without modifying the legacy CMSSW area.
 The reader runs in the current CMSSW 14 environment because the legacy
@@ -87,3 +108,19 @@ The mini trees do not contain the complete set of background systematic
 variations. The band produced here is therefore labeled `MC stat.` and must not
 be described as a total background uncertainty. A total-uncertainty comparison
 requires separately validated systematic-variation inputs.
+
+## Two-figure review summary
+
+After the full CR run is complete, compose the two slide-ready review figures:
+
+```bash
+cd electron_trigger_sf_greenlight
+python3 make_review_summary.py
+```
+
+This writes PNG and PDF versions under `outputs/review_summary/`:
+
+- `01_event_sf_2017_2018` explains the direction and magnitude of the applied
+  correction; and
+- `02_leading_electron_pt_2017_2018` shows the post-SF Data/MC comparison and
+  the isolated MC(SF on)/MC(SF off) response.
