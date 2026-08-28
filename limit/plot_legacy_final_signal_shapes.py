@@ -8,6 +8,7 @@ import csv
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FormatStrFormatter
 import mplhep as hep
 import numpy as np
 import ROOT
@@ -21,6 +22,7 @@ CHANNELS = {
     "2018m": (2018, "mmg", "m", "Mustar"),
 }
 PARAMETERS = ("mean", "sigma", "alpha", "n", "Gauss-mean", "Gsigma")
+FIT_QUALITY_MAX_GEV = 2000.0
 
 
 def parse_masses(value: str) -> tuple[int, ...]:
@@ -133,6 +135,51 @@ def current_mc_histogram(path: Path, edges: np.ndarray) -> tuple[np.ndarray, np.
     return counts / total / widths, errors / total / widths
 
 
+def current_mc_counts(path: Path, edges: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    root_file = ROOT.TFile.Open(str(path))
+    if not root_file or root_file.IsZombie():
+        raise RuntimeError(f"cannot open signal tree: {path}")
+    tree = root_file.Get("SSBMiniTree")
+    if not tree:
+        raise RuntimeError(f"SSBMiniTree is missing: {path}")
+    arrays = ROOT.RDataFrame(tree).AsNumpy(["mllg", "Wpu"])
+    values = np.asarray(arrays["mllg"], dtype=float)
+    weights = np.asarray(arrays["Wpu"], dtype=float)
+    counts, _ = np.histogram(values, bins=edges, weights=weights)
+    sum_weights_squared, _ = np.histogram(values, bins=edges, weights=weights**2)
+    root_file.Close()
+    return counts, np.sqrt(sum_weights_squared)
+
+
+def expected_bin_counts(
+    grid: np.ndarray,
+    density: np.ndarray,
+    edges: np.ndarray,
+    total: float,
+) -> np.ndarray:
+    increments = 0.5 * (density[:-1] + density[1:]) * np.diff(grid)
+    cdf = np.concatenate(([0.0], np.cumsum(increments)))
+    probabilities = np.diff(np.interp(edges, grid, cdf))
+    probability_sum = probabilities.sum()
+    if not np.isfinite(probability_sum) or probability_sum <= 0.0:
+        raise RuntimeError(f"invalid PDF probability in diagnostic range: {probability_sum}")
+    return total * probabilities / probability_sum
+
+
+def binned_fit_quality(
+    observed: np.ndarray,
+    errors: np.ndarray,
+    expected: np.ndarray,
+    n_parameters: int = 5,
+) -> tuple[np.ndarray, float, int]:
+    valid = np.isfinite(errors) & (errors > 0.0) & np.isfinite(expected)
+    pulls = np.full_like(observed, np.nan, dtype=float)
+    pulls[valid] = (observed[valid] - expected[valid]) / errors[valid]
+    chi2 = float(np.sum(pulls[valid] ** 2))
+    ndf = max(int(np.count_nonzero(valid)) - n_parameters, 1)
+    return pulls, chi2, ndf
+
+
 def parameter_values(workspace) -> dict[str, float]:
     values = {}
     for name in PARAMETERS:
@@ -220,6 +267,106 @@ def plot_mass(
     plt.close(fig)
 
 
+def plot_fit_quality(
+    mass: int,
+    diagnostics: dict[str, dict[str, np.ndarray]],
+    output_prefix: Path,
+) -> None:
+    plt.style.use(hep.style.CMS)
+    fig = plt.figure(figsize=(13.2, 9.5))
+    outer = fig.add_gridspec(2, 2, hspace=0.34, wspace=0.25)
+    for panel, label in enumerate(CHANNELS):
+        row, column = divmod(panel, 2)
+        inner = outer[row, column].subgridspec(2, 1, height_ratios=(3.0, 1), hspace=0.05)
+        top = fig.add_subplot(inner[0])
+        pull_axis = fig.add_subplot(inner[1], sharex=top)
+        data = diagnostics[label]
+        centers = data["centers"]
+        widths = np.diff(data["edges"])
+        total = float(data["observed"].sum())
+        observed_density = data["observed"] / total / widths
+        error_density = data["errors"] / total / widths
+        legacy_density = data["legacy_expected"] / total / widths
+        final_density = data["final_expected"] / total / widths
+        legacy_label = "Legacy: chi2/ndf={:.2f}".format(data["legacy_chi2_ndf"])
+        final_label = "Final: chi2/ndf={:.2f}".format(data["final_chi2_ndf"])
+
+        top.errorbar(
+            centers,
+            observed_density,
+            yerr=error_density,
+            fmt="o",
+            markersize=3.2,
+            linewidth=0.8,
+            color="#222222",
+            label="Current recovered signal MC",
+        )
+        top.step(
+            data["edges"],
+            np.r_[legacy_density, legacy_density[-1]],
+            where="post",
+            color="#4C78A8",
+            linewidth=1.8,
+            linestyle="--",
+            label=legacy_label,
+        )
+        top.step(
+            data["edges"],
+            np.r_[final_density, final_density[-1]],
+            where="post",
+            color="#D1495B",
+            linewidth=2.0,
+            label=final_label,
+        )
+        upper = max(
+            float(np.max(observed_density + error_density)),
+            float(np.max(legacy_density)),
+            float(np.max(final_density)),
+        )
+        top.set_ylim(0.0, upper * 1.18)
+        top.yaxis.set_major_formatter(FormatStrFormatter("%.4f"))
+        top.set_title(label, fontsize=17)
+        top.set_ylabel("Unit-normalized density")
+        top.grid(axis="y", alpha=0.22)
+        top.legend(frameon=False, fontsize=9.5, loc="upper right")
+
+        pull_axis.axhspan(-2.0, 2.0, color="#DDDDDD", alpha=0.45)
+        pull_axis.axhline(0.0, color="#333333", linewidth=1.0)
+        pull_axis.plot(
+            centers,
+            data["legacy_pull"],
+            "o",
+            color="#4C78A8",
+            markersize=3.0,
+            label="Legacy",
+        )
+        pull_axis.plot(
+            centers,
+            data["final_pull"],
+            "s",
+            color="#D1495B",
+            markersize=2.8,
+            label="Final",
+        )
+        pull_axis.set_ylim(-5.0, 5.0)
+        pull_axis.set_ylabel("Pull", fontsize=12)
+        pull_axis.set_xlabel("M(llgamma) [GeV]")
+        pull_axis.grid(axis="y", alpha=0.22)
+        plt.setp(top.get_xticklabels(), visible=False)
+        if panel == 0:
+            hep.cms.label(data=False, ax=top)
+
+    fig.suptitle(
+        f"Signal-fit quality against current recovered MC, m(l*)={mass} GeV\n"
+        f"Weighted binned diagnostic up to {FIT_QUALITY_MAX_GEV:g} GeV; five shape parameters",
+        y=1.01,
+        fontsize=17,
+    )
+    fig.savefig(output_prefix.with_suffix(".png"), dpi=200, bbox_inches="tight")
+    fig.savefig(output_prefix.with_suffix(".pdf"), bbox_inches="tight")
+    plt.close(fig)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     tools_dir = Path(__file__).resolve().parents[1]
@@ -260,7 +407,7 @@ def main() -> int:
         type=Path,
         default=production / "legacy_v4_ab" / "summary" / "signal_shapes",
     )
-    parser.add_argument("--masses", type=parse_masses, default=(250, 500))
+    parser.add_argument("--masses", type=parse_masses, default=(250, 500, 750, 1000))
     args = parser.parse_args()
 
     ROOT.gROOT.SetBatch(True)
@@ -273,12 +420,24 @@ def main() -> int:
         plot_grid = np.linspace(plot_min, plot_max, 1600)
         edges = np.linspace(plot_min, plot_max, 56)
         curves = {}
+        diagnostics = {}
         for label, (year, channel, tag, star) in CHANNELS.items():
             workspace_name = f"workspace{str(year)[2:]}{tag}{mass}.root"
             paths = {
                 "legacy": args.legacy_workspace_base / f"{year}{tag}" / workspace_name,
                 "final": args.final_workspace_base / f"{year}{tag}" / workspace_name,
             }
+            signal_tree = args.signal_tree_base / (
+                f"Official20{str(year)[2:]}UL{star}_m{mass}.root"
+            )
+            final_fit_result = args.final_fit_result_base / (
+                f"AN_260710rangefix_finalmllg{str(year)[2:]}{star}fitResult.txt"
+            )
+            quality_min, quality_max = fit_range(final_fit_result, mass)
+            quality_max = min(quality_max, FIT_QUALITY_MAX_GEV)
+            quality_edges = np.linspace(quality_min, quality_max, 51)
+            quality_observed, quality_errors = current_mc_counts(signal_tree, quality_edges)
+            quality_models = {}
             evaluated = {}
             for model, path in paths.items():
                 root_file, workspace, observable, signal = open_signal(path)
@@ -294,7 +453,25 @@ def main() -> int:
                     direct_delta = float(np.max(np.abs(direct_values - full_values)))
                 else:
                     direct_delta = float("nan")
+                quality_density = direct_values if direct_ok else full_values
                 metrics = pdf_metrics(full_grid, full_values)
+                quality_expected = expected_bin_counts(
+                    full_grid,
+                    quality_density,
+                    quality_edges,
+                    float(quality_observed.sum()),
+                )
+                quality_pull, quality_chi2, quality_ndf = binned_fit_quality(
+                    quality_observed,
+                    quality_errors,
+                    quality_expected,
+                )
+                quality_models[model] = {
+                    "expected": quality_expected,
+                    "pull": quality_pull,
+                    "chi2": quality_chi2,
+                    "ndf": quality_ndf,
+                }
                 if model == "legacy":
                     fit_result = args.legacy_fit_result_base / (
                         f"230220mllg{str(year)[2:]}{star}fitResult.txt"
@@ -315,6 +492,11 @@ def main() -> int:
                         "workspace_pdf_status": "ok" if direct_ok else "invalid_zero",
                         "workspace_pdf_grid_area": direct_area,
                         "stable_vs_workspace_max_abs_density": direct_delta,
+                        "diagnostic_range_min_GeV": quality_min,
+                        "diagnostic_range_max_GeV": quality_max,
+                        "diagnostic_chi2": quality_chi2,
+                        "diagnostic_ndf": quality_ndf,
+                        "diagnostic_chi2_ndf": quality_chi2 / quality_ndf,
                         **{f"parameter_{name}": value for name, value in params.items()},
                         **metrics,
                         "workspace": str(path.resolve()),
@@ -324,9 +506,6 @@ def main() -> int:
                 evaluated[model] = plot_values
                 root_file.Close()
 
-            signal_tree = args.signal_tree_base / (
-                f"Official20{str(year)[2:]}UL{star}_m{mass}.root"
-            )
             mc, mc_error = current_mc_histogram(signal_tree, edges)
             curves[label] = {
                 "x": plot_grid,
@@ -336,11 +515,32 @@ def main() -> int:
                 "mc": mc,
                 "mc_error": mc_error,
             }
+            diagnostics[label] = {
+                "edges": quality_edges,
+                "centers": 0.5 * (quality_edges[:-1] + quality_edges[1:]),
+                "observed": quality_observed,
+                "errors": quality_errors,
+                "legacy_expected": quality_models["legacy"]["expected"],
+                "final_expected": quality_models["final"]["expected"],
+                "legacy_pull": quality_models["legacy"]["pull"],
+                "final_pull": quality_models["final"]["pull"],
+                "legacy_chi2_ndf": (
+                    quality_models["legacy"]["chi2"] / quality_models["legacy"]["ndf"]
+                ),
+                "final_chi2_ndf": (
+                    quality_models["final"]["chi2"] / quality_models["final"]["ndf"]
+                ),
+            }
 
         plot_mass(
             mass,
             curves,
             args.output_dir / f"signal_pdf_legacy_vs_final_m{mass}",
+        )
+        plot_fit_quality(
+            mass,
+            diagnostics,
+            args.output_dir / f"signal_fit_quality_legacy_vs_final_m{mass}",
         )
 
     csv_path = args.output_dir / "signal_pdf_legacy_vs_final_metrics.csv"
