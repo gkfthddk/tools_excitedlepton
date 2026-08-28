@@ -119,12 +119,12 @@ files. For the final 2018 electron 1000-toy production:
 
 ```bash
 python summarize_bias_closure.py \
-  --input dijet:18edijet:ws_18e_dj_o_t1k \
-  --input vv:18evv:ws_18e_vv_o_t1k \
-  --input atlas:18eatlas:ws_18e_at_o_t1k \
+  --input dijet:18edijet:ws_18e_dj_o_p7p5_t1k_seed760018 \
+  --input vv:18evv:ws_18e_vv_o_p7p5_t1k_seed760018 \
+  --input atlas:18eatlas:ws_18e_at_o_p7p5_t1k_seed760018 \
   --expected-files 198 \
   --expected-toys 1000 \
-  --output-dir bias_report_18e_t1k
+  --output-dir bias_report_18e_p7p5_t1k_seed760018
 ```
 
 The primary result is the inclusive median pull. The clean median, requiring
@@ -133,10 +133,10 @@ fractions must always be reported. Current closure checkpoints are:
 
 | Year-channel combination | Toys | Max fixed inclusive | Max fixed clean | Criterion |
 |---|---:|---:|---:|---|
-| 2018e | 1000 | 0.358 | 0.358 | pass |
-| 2017e | 1000 | 0.283 | 0.284 | pass |
-| 2017m | 1000 | 0.352 | 0.352 | pass |
-| 2018m | 1000 | 0.442 | 0.442 | pass |
+| 2018e | 1000 | 0.384 | 0.384 | pass |
+| 2017e | 1000 | 0.309 | 0.309 | pass |
+| 2017m | 1000 | 0.351 | 0.351 | pass |
+| 2018m | 1000 | 0.460 | 0.460 | pass |
 
 The original 2018m 300-toy grid had two disclosed marginal excursions.
 Independent 300-toy repeats passed, and the corresponding combined-600 medians
@@ -145,12 +145,20 @@ fresh deterministic per-job-seed 1000-toy production is now the final result:
 all four year-channel combinations pass the complete output, seed-mapping,
 inclusive/clean closure, and fit-status audits.
 
-#### Orthogonal-Dijet pivot A/B screening
+#### Orthogonal-Dijet pivot validation
 
-The validated nominal remains the 18 GeV pivot. For a controlled numerical
-screening, `make_bias_setup.py` and `utils/workspace_builder.py` accept
-`--orthogonal-dijet-pivot-gev`; omitting it preserves 18 GeV. Prepare the 2018e
-7.0/7.5/8.0 GeV candidates and a paired 18.0 GeV control with:
+The validated nominal pivot is 7.5 GeV. It is close to the covariance-derived
+decorrelation estimate (median 7.75 GeV, interquartile range 6.88--8.24 GeV).
+Paired 100-toy tests at 7.0, 7.5, 8.0, and 18.0 GeV found equivalent closure.
+The independent 7.5 GeV 300-toy test passed, but its worst bootstrap interval
+crossed the 0.5 criterion, so the decision was completed with a fresh
+four-year-channel 1000-toy production. All four combinations pass; the global
+worst inclusive median is -0.4603 and its bootstrap 95% interval
+[-0.4853, -0.3570] does not reach -0.5.
+
+`make_bias_setup.py` and `utils/workspace_builder.py` accept
+`--orthogonal-dijet-pivot-gev`; omitting it now uses the validated 7.5 GeV
+default. The historical paired screen can be reproduced with:
 
 ```bash
 ./prepare_orthogonal_dijet_pivot_scan.sh
@@ -173,8 +181,8 @@ table with:
 ./summarize_orthogonal_dijet_pivot_scan.sh
 ```
 
-Do not promote a candidate from this 100-toy screen. A selected pivot requires
-a fresh 300-toy decision production before any final all-channel validation.
+The screen alone is not the decision evidence; use the completed independent
+300-toy and four-year-channel 1000-toy results above.
 
 ## Signal Fits
 

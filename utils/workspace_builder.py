@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 EXTRA_HIGH_MASSES = [5500, 6000]
-ORTHOGONAL_DIJET_PIVOT_GEV = 18.0
+ORTHOGONAL_DIJET_PIVOT_GEV = 7.5
 
 RAW_DIJET_0_SEED = 10.8
 RAW_DIJET_1_SEED = -1.128
@@ -211,7 +211,7 @@ def rawmapped_vv_param_block(mass: int):
 """
 
 
-def rawmapped_atlas_param_block(mass: int):
+def rawmapped_atlas_param_block(mass: int, atlas2_min_override: float | None = None):
     atlas1, atlas2, atlas1_min, atlas1_max, atlas2_min, atlas2_max = transformed_raw_denominator_pair(
         -1.0,
         1.0,
@@ -221,6 +221,14 @@ def rawmapped_atlas_param_block(mass: int):
         2.2 if mass == 250 else 1.8,
         mass,
     )
+    if atlas2_min_override is not None:
+        if not math.isfinite(atlas2_min_override):
+            raise ValueError("atlas2_min_override must be finite")
+        if atlas2_min_override >= atlas2_max or atlas2_min_override > atlas2:
+            raise ValueError(
+                "atlas2_min_override must be below the Atlas seed and upper bound"
+            )
+        atlas2_min = atlas2_min_override
     return f"""  RooRealVar atlas_0("atlas_0","atlas_0",10);
   atlas_0.setConstant(true);
   RooRealVar atlas_1("atlas_1","atlas_1",{atlas1:.6f},{atlas1_min:.3f},{atlas1_max:.3f});
@@ -476,8 +484,6 @@ def dimensionless_dijet_fit_seed(seed=None, mass: int | None = None, centered_lo
         dijet1 += 0.1
     if mass in LOW_MASS_RELAXED_BOUND_POINTS:
         result = dijet0, dijet1, dijet0 - 8.0, dijet0 + 8.0, dijet1 - 0.8, dijet1 + 0.8
-    elif mass in LOW_MASS_STABLE_BOUND_POINTS:
-        result = dijet0, dijet1, dijet0 - 5.0, dijet0 + 5.0, dijet1 - 0.5, dijet1 + 0.5
     else:
         result = dijet0, dijet1, dijet0 - 8.0, dijet0 + 8.0, dijet1 - 0.8, dijet1 + 0.8
     if centered_log and mass is not None:
@@ -567,6 +573,7 @@ def build_macro(
     background_seed_table: dict | None = None,
     fixedmc_workspace_prefit: bool = True,
     orthogonal_dijet_pivot_gev: float = ORTHOGONAL_DIJET_PIVOT_GEV,
+    rawmapped_atlas2_min: float | None = None,
 ) -> str:
     n, mean, sigma, alpha, sg = params
     # The validated orthogonal-Dijet production preset intentionally reuses
@@ -691,6 +698,10 @@ def build_macro(
         or orthogonal_dijet_pivot_gev <= 0
     ):
         raise ValueError("orthogonal_dijet_pivot_gev must be finite and positive")
+    if rawmapped_atlas2_min is not None and not rawmapped_fixed_endpoint:
+        raise ValueError(
+            "rawmapped_atlas2_min requires a dimensionless rawmapped fixed-endpoint basis"
+        )
     rawmapped_for_mass = (rawmapped_250 and mass == 250) or (
         rawmapped_250_500 and mass in {250, 500}
     ) or rawmapped_fixed_endpoint
@@ -846,7 +857,9 @@ def build_macro(
 """
     if rawmapped_for_mass:
         stable_vv_param_block = rawmapped_vv_param_block(mass)
-        stable_atlas_param_block = rawmapped_atlas_param_block(mass)
+        stable_atlas_param_block = rawmapped_atlas_param_block(
+            mass, rawmapped_atlas2_min
+        )
         multipdf_vv_param_block = stable_vv_param_block
         multipdf_atlas_param_block = stable_atlas_param_block
     else:
@@ -1230,19 +1243,26 @@ def main():
             "rawlegacy2_bounded",
         ],
         default="standard",
-        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at a configurable decorrelation scale (18 GeV by default); centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
+        help="Background parameter basis. centered_safe centers exponent logs at x0=mass/13000; centered_safe_fixed_endpoint also fixes VV/Atlas endpoint powers to 10 at 250 GeV; centered_safe_narrow_endpoint_250 keeps VV/Atlas endpoint powers narrowly floating around seed-table values and tightens the log-curvature term at 250 GeV; dimensionless_rawmapped_250 maps the rawbounded denominator deformation to a dimensionless z=log(m/m0) exponential at 250 GeV; dimensionless_rawmapped_250_500 applies the same mapping at 250 and 500 GeV; dimensionless_rawmapped_fixed_endpoint applies it at every mass with VV/Atlas endpoint powers fixed to 10; dimensionless_rawmapped_fixed_endpoint_orthodijet keeps that model and re-pivots only Dijet at a configurable decorrelation scale (7.5 GeV by default); centered_safe_loworder_250 removes the VV/Atlas log-slope term at 250 GeV; safe_250_regularized keeps the safe formulas but uses 250/500-blended VV/Atlas seeds and narrow 250 bounds; rawlegacy2_bounded uses raw legacy formulas with finite bounds.",
     )
     parser.add_argument(
         "--orthogonal-dijet-pivot-gev",
         type=float,
         default=ORTHOGONAL_DIJET_PIVOT_GEV,
-        help="Dijet logarithm pivot in GeV for the orthodijet basis; default 18 preserves the validated nominal",
+        help="Dijet logarithm pivot in GeV for the orthodijet basis; default 7.5 is the validated nominal",
+    )
+    parser.add_argument(
+        "--rawmapped-atlas2-min",
+        type=float,
+        help="Diagnostic override for the Atlas curvature lower bound in a rawmapped fixed-endpoint basis",
     )
     parser.set_defaults(fixedmc_workspace_prefit=True)
     parser.set_defaults(safe_background_functions=True, dimensionless_dijet=False)
     args = parser.parse_args()
     if not math.isfinite(args.orthogonal_dijet_pivot_gev) or args.orthogonal_dijet_pivot_gev <= 0:
         parser.error("--orthogonal-dijet-pivot-gev must be finite and positive")
+    if args.rawmapped_atlas2_min is not None and not math.isfinite(args.rawmapped_atlas2_min):
+        parser.error("--rawmapped-atlas2-min must be finite")
     if args.background_basis in {"centered_safe", "centered_safe_fixed_endpoint", "centered_safe_narrow_endpoint_250", "dimensionless_rawmapped_250", "dimensionless_rawmapped_250_500", "dimensionless_rawmapped_fixed_endpoint", "dimensionless_rawmapped_fixed_endpoint_orthodijet", "centered_safe_loworder_250", "safe_250_regularized"} and (
         not args.safe_background_functions or not args.dimensionless_dijet
     ):
@@ -1281,6 +1301,7 @@ def main():
             background_basis=args.background_basis,
             fixedmc_workspace_prefit=args.fixedmc_workspace_prefit,
             orthogonal_dijet_pivot_gev=args.orthogonal_dijet_pivot_gev,
+            rawmapped_atlas2_min=args.rawmapped_atlas2_min,
         )
         out_path = out_dir / f"scripts/makeRooMultiPdfWorkspace_{args.year}{args.channel}{mass}.C"
         out_path.write_text(macro)

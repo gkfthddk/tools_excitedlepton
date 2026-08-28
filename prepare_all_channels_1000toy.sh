@@ -5,18 +5,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
 channels=(
-  "2017:e:17e:Estar:910017"
-  "2017:m:17m:Mustar:910027"
-  "2018:e:18e:Estar:910018"
-  "2018:m:18m:Mustar:910028"
+  "2017:e:17e:Estar:760017"
+  "2017:m:17m:Mustar:760027"
+  "2018:e:18e:Estar:760018"
+  "2018:m:18m:Mustar:760028"
 )
 truths=("dijet:dj" "vv:vv" "atlas:at")
 
 for channel_spec in "${channels[@]}"; do
-  IFS=: read -r _ _ tag _ _ <<< "${channel_spec}"
+  IFS=: read -r _ _ tag _ base_seed <<< "${channel_spec}"
   for truth_spec in "${truths[@]}"; do
     IFS=: read -r _ truth_short <<< "${truth_spec}"
-    out_dir="ws_${tag}_${truth_short}_o_t1k"
+    out_dir="ws_${tag}_${truth_short}_o_p7p5_t1k_seed${base_seed}"
     if [[ -e "${out_dir}" ]]; then
       echo "Refusing to overwrite existing setup: ${out_dir}" >&2
       exit 1
@@ -30,7 +30,7 @@ for channel_spec in "${channels[@]}"; do
 
   for truth_spec in "${truths[@]}"; do
     IFS=: read -r truth truth_short <<< "${truth_spec}"
-    out_dir="ws_${tag}_${truth_short}_o_t1k"
+    out_dir="ws_${tag}_${truth_short}_o_p7p5_t1k_seed${base_seed}"
     python3 make_bias_setup.py \
       --year "${year}" \
       --channel "${channel}" \
@@ -42,6 +42,7 @@ for channel_spec in "${channels[@]}"; do
       --dimensionless-dijet \
       --background-basis dimensionless_rawmapped_fixed_endpoint_orthodijet \
       --fixedmc-m2000-dijet-strategy 0 \
+      --orthogonal-dijet-pivot-gev 7.5 \
       --sigfit "${sigfit}" \
       --num-toys 1000 \
       --toy-seed "${base_seed}" \
@@ -56,7 +57,7 @@ done
 python3 - <<'PY'
 from pathlib import Path
 
-setups = sorted(Path(".").glob("ws_??[em]_*_o_t1k"))
+setups = sorted(Path(".").glob("ws_??[em]_*_o_p7p5_t1k_seed*"))
 if len(setups) != 12:
     raise SystemExit(f"Expected 12 setups, found {len(setups)}")
 
@@ -84,9 +85,9 @@ PY
 
 printf 'Prepared 12 full 1000-toy setups. Submit each with:\n'
 for channel_spec in "${channels[@]}"; do
-  IFS=: read -r _ _ tag _ _ <<< "${channel_spec}"
+  IFS=: read -r _ _ tag _ base_seed <<< "${channel_spec}"
   for truth_spec in "${truths[@]}"; do
     IFS=: read -r _ truth_short <<< "${truth_spec}"
-    printf '  (cd ws_%s_%s_o_t1k && ./submit_workflow.sh)\n' "${tag}" "${truth_short}"
+    printf '  (cd ws_%s_%s_o_p7p5_t1k_seed%s && ./submit_workflow.sh)\n' "${tag}" "${truth_short}" "${base_seed}"
   done
 done

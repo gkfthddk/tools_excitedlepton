@@ -160,6 +160,7 @@ def test_rawmapped_fixed_endpoint_orthodijet_repivots_only_dijet():
 
 
 def test_orthodijet_accepts_custom_pivot_and_preserves_default():
+    assert ORTHOGONAL_DIJET_PIVOT_GEV == 7.5
     common = dict(
         year="18",
         channel="Estar",
@@ -174,10 +175,10 @@ def test_orthodijet_accepts_custom_pivot_and_preserves_default():
         background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
     )
     default_macro = build_macro(**common)
-    custom_macro = build_macro(**common, orthogonal_dijet_pivot_gev=7.5)
+    custom_macro = build_macro(**common, orthogonal_dijet_pivot_gev=8.0)
 
     default_pivot = ORTHOGONAL_DIJET_PIVOT_GEV / 13000.0
-    custom_pivot = 7.5 / 13000.0
+    custom_pivot = 8.0 / 13000.0
     assert f"dijet_1*log((mllg/13000.)/{default_pivot:.12g})" in default_macro
     assert f"dijet_1*log((mllg/13000.)/{custom_pivot:.12g})" in custom_macro
     assert default_macro != custom_macro
@@ -198,6 +199,62 @@ def test_orthodijet_rejects_nonpositive_pivot():
             dimensionless_dijet=True,
             background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
             orthogonal_dijet_pivot_gev=0.0,
+        )
+
+
+def test_750_dijet_uses_general_mass_bounds():
+    macro = build_macro(
+        "18",
+        "Estar",
+        750,
+        (98.5, 1182.09, 71.3152, -0.0771265, 192.701),
+        "unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="dijet",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    )
+
+    assert 'RooRealVar dijet_1("dijet_1","dijet_1",-1.128000,-1.9,-0.3);' in macro
+    assert 'RooRealVar dijet_0("dijet_0","dijet_0",-2.158021,-16.1,11.8);' in macro
+    assert 'dijet_1","dijet_1",-1.128000,-1.6,-0.6' not in macro
+
+
+def test_rawmapped_atlas2_min_override_is_explicit_and_preserves_default():
+    common = dict(
+        year="18",
+        channel="Estar",
+        mass=1000,
+        params=(98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+        data_path="unused.root",
+        workspace_mode="fixedmc",
+        fixedmc_truth_model="atlas",
+        fixedmc_debug_multipdf=True,
+        safe_background_functions=True,
+        dimensionless_dijet=True,
+        background_basis="dimensionless_rawmapped_fixed_endpoint_orthodijet",
+    )
+    default_macro = build_macro(**common)
+    candidate_macro = build_macro(**common, rawmapped_atlas2_min=-0.2)
+
+    assert 'RooRealVar atlas_2("atlas_2","atlas_2",1.000000,0.200,1.800);' in default_macro
+    assert 'RooRealVar atlas_2("atlas_2","atlas_2",1.000000,-0.200,1.800);' in candidate_macro
+
+
+def test_rawmapped_atlas2_min_override_requires_fixed_endpoint_basis():
+    with pytest.raises(ValueError, match="requires a dimensionless rawmapped"):
+        build_macro(
+            "18",
+            "Estar",
+            1000,
+            (98.9148, 1470.83, 78.3691, -0.0791705, 204.119),
+            "unused.root",
+            workspace_mode="fixedmc",
+            fixedmc_truth_model="atlas",
+            fixedmc_debug_multipdf=True,
+            rawmapped_atlas2_min=-0.2,
         )
 
 
