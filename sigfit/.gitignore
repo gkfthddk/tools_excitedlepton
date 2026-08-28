@@ -6,3 +6,8 @@ Mustar17/
 Mustar18/
 *.png
 *.pdf
+
+# Generated signal-fit productions and comparison artifacts.
+AN_260826_fixedtail_likelihood_v1/
+AN_260826_fixedtail_likelihood_v2/
+AN_260826_legacy_restored/

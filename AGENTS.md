@@ -110,11 +110,13 @@ run_profile_scan_compare.sh
 run_fitdiag_retry.sh
 ```
 
-## Current Signal-Fit Nominal
+## Frozen Signal-Fit Reference
 
-The current nominal signal-fit set is the stabilized `260710rangefix_final`
-version. Use this as the AN/final signal-shape reference unless the user
-explicitly asks to compare against older signal fits.
+The stabilized `260710rangefix_final` set is the frozen v5 signal-fit reference
+for comparison and audit. Do not patch or promote its existing workspaces as
+the next final signal model. A replacement signal-function study is in
+progress and must produce fresh fits, workspaces, systematics, and statistical
+validation before it becomes nominal.
 
 Final AN-ready files:
 
@@ -142,18 +144,64 @@ sigfit/archive_260710_range_scan/
 sigfit/archive_260710_intermediate/
 ```
 
-When applying this signal fit to bias studies, pass the appropriate final
+When reproducing the historical v5 bias studies, pass the appropriate
 `fitResult.txt` via `make_bias_setup.py --sigfit` and regenerate a fresh setup
-directory; do not reuse old workspaces/datacards.
+directory; do not reuse old workspaces/datacards. New signal-model validation
+must use the replacement model's freshly fitted results, not these files.
 
-When applying it to limits, regenerate the signal workspaces first, then rebuild
-datacards and Combine outputs. Also ensure signal shape/mean systematic tables
-use the same final nominal signal-fit basis; some limit helper scripts still
-default to `230220mllg...fitResult.txt` naming.
+Do not regenerate a new final limit model from this frozen reference. It may be
+used to reproduce the v5 baseline. The replacement model must regenerate its
+signal workspaces, shape/mean systematic tables, datacards, and Combine outputs
+from one consistent newly fitted basis. Some limit helper scripts still default
+to `230220mllg...fitResult.txt` naming and must not be trusted implicitly.
+
+### 2018e M500 Signal-PDF Pathology
+
+The frozen v5 2018e M500 signal workspace is numerically invalid. Its
+`RooCBShape` parameters include `alpha = -0.0791796` and `n = 98.9525`.
+`RooCBShape` returns an infinite analytic normalization integral for this
+combination even though direct numerical integration is finite. The resulting
+`RooFFTConvPdf` evaluates to zero over the full observable range. This is a
+signal-PDF numerical pathology, not a background-model or Combine-minimizer
+failure. Finite limit output or ordered expected quantiles do not validate this
+workspace.
+
+Do not repair M500 by changing `n` only at that mass or by patching v5. A
+focused candidate evaluates the same single-sided CB tail in log space with a
+`RooGenericPdf` and retains the Gaussian and `RooFFTConvPdf`. The implementation
+and tests are in:
+
+```text
+sigfit/logcb_fft_test_260826/
+```
+
+Commit `d3458e7` records the candidate-only test. The serialized Combine
+workspaces retained the EGM-scale nuisance dependency and finite unit-normalized
+signals. Asimov best-fit signal strengths were `1.000005`, `1.000003`, and
+`1.000002` at M250, M500, and M750. The corresponding 68% intervals were
+`[0, 2.261241]`, `[0.343779, 1.455164]`, and `[0.621665, 1.322333]`. The M250
+lower endpoint is the configured `r = 0` boundary, not an interior crossing.
+These are technical serialization and self-closure results; they do not
+establish signal-MC fit quality or approve the candidate as nominal.
+
+`RooNumConvPdf` is not an accepted fallback in this workspace. It gave a
+finite direct M500 evaluation only when `setConvolutionWindow()` was applied,
+and that required window configuration was not preserved after ROOT workspace
+serialization. Do not submit or promote that form without resolving and
+revalidating the serialization behavior.
+
+The replacement signal function must be fitted across all four year-channel
+combinations and all 22 masses. Require signal-MC fit-quality and residual
+checks, parameter-smoothness checks, finite/nonzero audits after ROOT reload and
+`text2workspace.py`, renewed scale-shift systematic derivation, direct nuisance
+response checks, renewed bias closure using the changed signal model, and new
+expected-limit validation. An Asimov dataset generated and fitted with the same
+candidate is a self-consistency test and does not replace signal-MC goodness of
+fit.
 
 ## Current Limit Systematics State
 
-The final scale-shift fit production based on `260710rangefix_final` is:
+The frozen v5 scale-shift production based on `260710rangefix_final` is:
 
 ```bash
 sigfit/AN_260710_scale_shift_final_v3/
@@ -204,13 +252,13 @@ shifts. The v3 table is retained only as the pre-correction audit input.
 
 When documenting or presenting these uncertainties, call only
 `egm_scale_<year>` and `muo_scale_<year>` signal-shape nuisances. They are
-Gaussian `param 0 1` nuisances that move the signal-PDF mean in the final v5
+Gaussian `param 0 1` nuisances that move the signal-PDF mean in the frozen v5
 workspace. The current `egm_res_<year>` and `muo_res_<year>` entries are
 signal-yield `lnN` nuisances; `sigma` and `Gsigma` remain fixed. Do not describe
 or plot the resolution terms as width morphing unless the Combine workspace is
 changed to implement and constrain an explicit width dependency.
 
-The preferred implementation-evidence plot evaluates the final v5 workspace
+The existing v5 implementation-evidence plot evaluates the frozen v5 workspace
 at nuisance values `-1`, `0`, and `+1`, unit-normalizes the three signal PDFs,
 and includes a varied/nominal ratio panel. Use `eeg` EGM scale and `mmg` muon
 momentum scale as the main two-panel example; an `mmg` EGM-scale panel is an
@@ -238,7 +286,8 @@ background-decorrelated workspace production is also complete with 22 ROOT
 workspaces in each year-channel combination. The v5 datacard stage contains 44
 cards per channel and `combined_v5/` contains 22 combined cards per channel.
 
-The final v5 blind expected-limit production is complete. Both
+The frozen v5 blind expected-limit production is complete as a historical
+baseline. Both
 `outputs_v5/eeg` and `outputs_v5/mmg` contain 22 ROOT results and 22 Combine
 logs. All 44 ROOT files contain five finite, ordered expected quantiles, and no
 production log contains the configured fit-failure signatures. The extracted
@@ -250,14 +299,170 @@ limit/AN260710_limit_20260710/plots_v5/
 ```
 
 These results were produced with `--run blind`; there are no observed limits.
-Use v5 for the final 2017+2018 expected result. Older `tables/`, `plots/`, and
-v4 Combine outputs are retained only for comparison and audit. The v5 mass
-jobs can be reproduced with:
+Do not use v5 as the next final 2017+2018 result because of the invalid 2018e
+M500 signal PDF and the pending signal-function replacement. Retain v5 and the
+older `tables/`, `plots/`, and v4 Combine outputs for comparison and audit. The
+v5 mass jobs can be reproduced with:
 
 ```bash
 limit/run_combine_limit_condor_job.sh
 limit/submit_combine_limits_condor.sh
 ```
+
+### Unapproved v6 Background Candidate
+
+The use of the bias-study background family in a v6 limit model is a candidate,
+not an approved final configuration. Preserve all v5 workspaces, cards,
+outputs, tables, and plots for audit, but do not require a v5-to-new expected
+limit comparison: the intended new production changes the signal function, so
+v5 is not the numerical baseline for promotion. The candidate background model
+is
+`dimensionless_rawmapped_fixed_endpoint_orthodijet`, with a 7.5 GeV Dijet
+logarithm pivot, fixed VV/Atlas endpoint powers of 10, order 2, and independent
+continuous parameters and `pdf_index` for each year-channel combination.
+
+The current candidate builder copies the v5 data, signal PDF, signal-nuisance
+dependencies, and background normalization, then replaces only the background
+RooMultiPdf. Therefore the completed 88-workspace audit validates the candidate
+background implementation on the v5 source; it is not the final end-to-end
+workspace audit for a production using a different signal function. It fits
+the three new background families to data before writing the workspace and
+records a fit, boundary, central-density, and domain-corner audit:
+
+```bash
+limit/rebuild_dimensionless_background_workspaces.py
+limit/validate_v6_background_model.py
+limit/prepare_v6_candidate_limits.sh
+```
+
+Candidate datacards must not declare `vv_0_<year>_<channel>` or
+`atlas_0_<year>_<channel>` as `flatParam`; doing so would undo the fixed
+endpoint choice. Use `make_combine_cards_1718.sh
+--fixed-background-endpoints` together with `--decorrelated-background`.
+
+A focused 2017e M1000 implementation test is complete: all three background
+fits have status 0 and covariance quality 3, the exact validated rounded
+parameter bounds are present, both endpoints are constant at 10, the domain
+audit passes, and the v5 data/signal dependencies are preserved. This validates
+the implementation at one point; it does not approve v6. A subsequent full
+workspace audit attempted 88 fits. The 66 nodes for `2017e`, `2017m`, and
+`2018m` passed, while all 22 `2018e` nodes failed the predeclared boundary
+criterion because fixed-endpoint Atlas fits placed `atlas_2` at its lower bound
+of 0.2. The `2018e` M750 Dijet fit also reached its former mass-specific upper
+bound. The final validator therefore did not run, no 264-row passing aggregate
+exists, and the candidate remains rejected in its current form.
+
+The M750-only narrow Dijet window was a numerical-conditioning choice, not a
+physics requirement. The current code decision is to use the general Dijet
+window at M750, matching all other masses. Candidate workspaces record
+`dijet_bound_policy=general_all_masses`. Do not treat the prior four-channel
+1000-toy result as validation of this changed M750 bound. The fresh M750
+300-toy screening prepared by `prepare_750_general_dijet_validation.sh` is
+complete. All four year-channel combinations pass the predeclared inclusive
+and clean fixed-fit `|median pull| < 0.5` criterion. Their maximum absolute
+pulls are 0.264 for 2017e, 0.264 for 2017m, 0.292 for 2018e, and 0.337 for
+2018m. Fixed-fit bad-status fractions are 0.630%, 0.704%, 0.519%, and 0.667%,
+respectively, with no fixed-fit invalid errors. The summary is
+`m750_dijetgeneral_t300_summary.csv`. The independent final 1000-toy sample is
+also complete and passes in all four year-channel combinations. The maximum
+absolute inclusive/clean pulls are 0.233/0.257 for 2017e, 0.221/0.221 for
+2017m, 0.291/0.291 for 2018e, and 0.288/0.287 for 2018m. Fixed-fit bad-status
+fractions are 0.822%, 0.689%, 0.678%, and 0.711%, respectively. Fixed-fit
+invalid errors are 0, 1, 1, and 0 out of 18,000 rows per year-channel
+combination. The final summary is `m750_dijetgeneral_t1k_summary.csv`. The
+general-bound M750 rows are therefore validated replacements for the old M750
+rows. The replacement rule was declared before inspection: only M750 changes;
+all other mass points retain the existing final 1000-toy validation.
+
+The former 2018e Atlas boundary blocker is resolved for the focused candidate
+range. A data fit with endpoint 10 fixed prefers `atlas_2` near zero, outside
+the old `[0.2,1.8]` range.
+A focused 2018e M1000 profile scan over `atlas_2` from -0.5 to 0.5 is complete.
+Its grid minimum is at zero, with a grid-level 68% interval of approximately
+`[-0.15,0.15]`. The current value 0.2 has `Delta(2NLL) = 1.34`. With the
+candidate range `[-0.2,1.8]`, the unconstrained result is `atlas_2 = 0.0010`,
+fit status 0, covariance quality 3, and `corr(atlas_1,atlas_2) = 0.924`. All 41
+fixed-profile points have status 0 and covariance quality 3, and the
+`[-0.2,1.8]` domain-corner audit is finite. Outputs are under
+`limit/AN260710_limit_20260710/atlas2_profile_2018e_m1000/`. A
+30-log-bin 2018e M1000 screening GOF comparison is complete. The saturated
+Poisson deviance changes from 21.82 to 20.73 for 27 nominal degrees of freedom,
+and the cumulative residual above 2 TeV changes from +1.78 to +1.01 when using
+the candidate range. The candidate therefore does not degrade this screening
+GOF. Seventeen of 30 bins have expected counts below five, so the asymptotic
+p-values are diagnostic and must not be presented as the final calibrated
+GOF. Outputs are under
+`limit/AN260710_limit_20260710/atlas2_gof_2018e_m1000/`.
+
+The fresh 2018e-only 300-toy candidate closure with base seed 790018 passed the
+central criterion: the largest fixed-model inclusive/clean absolute median
+pulls are 0.450/0.448, the fixed-fit bad-status fraction is 0.479%, and the
+fixed-fit invalid-error fraction is 0.00168%. Its worst-row bootstrap interval
+crossed `-0.5`, so it did not finalize the range decision.
+
+The independent 2018e-only 1000-toy validation with base seed 800018 is now
+complete:
+
+```text
+ws_18e_dj_o_p7p5_atlas2m0p2_t1k_seed800018/
+ws_18e_vv_o_p7p5_atlas2m0p2_t1k_seed800018/
+ws_18e_at_o_p7p5_atlas2m0p2_t1k_seed800018/
+```
+
+All 594 canonical FitDiagnostics files contain 1,000 rows. The largest
+fixed-model inclusive/clean absolute median pulls are 0.384263/0.384273. Both
+occur for VV truth, 2-sigma injection, M2000, fixed Atlas. A 20,000-resample
+bootstrap gives 95% intervals `[-0.38450,-0.24704]` inclusive and
+`[-0.38450,-0.24705]` clean, which do not reach `-0.5`. Across 396,000 fixed
+fit rows, the bad-status fraction is 0.4616% and there are no invalid
+asymmetric uncertainties. The worst fixed-file bad-status fraction is 5.70%
+for Dijet truth, 0-sigma injection, M250, fixed VV. All four invalid-error rows
+are in Dijet-truth Envelope fits. The report is
+`bias_report_18e_p7p5_atlas2m0p2_t1k_seed800018/`.
+
+The candidate 2018e Atlas range `[-0.2,1.8]` therefore passes the predeclared
+bias-closure criterion. Preserve the predeclared replacement scope: only the
+2018e Atlas lower bound changes. A toy-calibrated final-model GOF is still
+required. Do not build candidate cards or submit candidate limit jobs until
+the GOF decision and final signal-function implementation are documented. Any
+further Atlas range or endpoint change requires fresh setup directories and
+renewed bias closure. Retain v5 as an audit result, not as a mandatory numerical
+comparison target.
+
+The renewed workspace-audit DAG is complete under
+`v6_workspace_validation_dag_atlas2m0p2/` and writes fresh workspaces to
+`shape_workspaces_v6_candidate_atlas2m0p2/`. The builder records and validates
+the `validated_2018e_m0p2_other_0p2` Atlas-bound policy and the exact lower
+bound in each ROOT file. It applies `-0.2` only to 2018e and retains `0.2` in
+the other three year-channel combinations. All four directories contain 22
+ROOT workspaces, and all 264 family audit rows have fit status 0, covariance
+quality 3, and passing fit, boundary, central-density, and domain-corner
+checks. The smallest fitted boundary-distance fraction is 0.0838 for 2018e
+M250 Atlas, above the declared `1e-4` threshold. The final validator preserved
+the v5 data, signal dependency set, and background normalization in all 88
+workspaces. DAGMan exited with status 0.
+
+Before candidate cards are built, produce source workspaces containing the
+chosen new signal function and rebuild the candidate background from those
+sources into a fresh directory. Revalidate the final signal dependency set,
+signal nuisances, data and normalization preservation, all background fits and
+ranges, and the complete mass grid. Do not use `--cards-only` on the current
+v5-signal candidate workspaces as the final production. Confirm that the final
+bias-closure toys used the same signal function; if the signal template changed
+relative to those toys, regenerate a fresh bias setup and repeat the required
+closure validation.
+
+Do not create or submit a 44-job limit manifest without a separate explicit
+decision. The current `combined_v6_candidate_atlas2m0p2` path is tied to the
+v5-signal candidate and must not be used as the final input. Define fresh final
+workspace, card, combined-card, and output paths after the signal function is
+fixed; then generate and inspect a dry-run manifest before submission.
+
+Promotion from candidate to the new production requires an analysis decision
+after reviewing the toy-calibrated GOF, final signal implementation, renewed
+full-workspace audit, fit behavior, and datacard audit. Generate and validate
+the new blind expected limits, but do not use agreement with v5 as a promotion
+criterion. Completion of production alone is not approval.
 
 The existing workspaces under
 `limit/AN260710_limit_20260710/shape_workspaces/` predate the v3 scale table and
@@ -457,13 +662,42 @@ of the old luminosity terms. `limit/prepare_full_run2_combination.py` performs
 this replacement and must fail on missing, changed, duplicate, or additional
 luminosity rows.
 
+## CMS Statistical Validation Principles
+
+Keep these three checks separate and mandatory for background-model, limit,
+and systematic-uncertainty work:
+
+1. Model comparison, bias closure, and goodness of fit answer different
+   questions. An F-test or likelihood-ratio comparison selects among candidate
+   models, and a spurious-signal or pull study checks bias; neither establishes
+   the absolute goodness of fit of the final model. Require and document a
+   final-model goodness-of-fit test. Prefer a likelihood-ratio test against the
+   saturated model for Poisson-binned data, and predeclare any additional
+   tail-sensitive test. For the unbinned final model, document the chosen GOF
+   construction and any binning introduced only for that diagnostic.
+2. Successful `AsymptoticLimits` execution, finite ROOT outputs, and ordered
+   expected quantiles validate production integrity, not the asymptotic
+   approximation. Check sparse sensitive regions, large or non-Gaussian
+   nuisance effects, and parameter boundaries. At predeclared representative
+   mass points, including points near an exclusion boundary when applicable,
+   compare the asymptotic result with a toy-based calculation. The existing
+   background-bias toys do not replace this check.
+3. Count a systematic uncertainty as implemented only after verifying the
+   final-workspace dependency, matching datacard constraint, an inference
+   command in which the nuisance is not frozen, and a direct `+/-1 sigma`
+   response or validated impact check. Shifted samples, auxiliary fits, and
+   diagnostic plots alone are derivation evidence, not implementation
+   evidence. Keep cross-checks separate from assigned uncertainties, and
+   document normalization-versus-shape behavior and correlations across
+   years, channels, and processes.
+
 ## External Reviews And Documentation
 
 Keep analysis-production status separate from external approval and document
 closure. The current remaining items are:
 
-- obtain the electron-trigger scale-factor green light and answer the question
-  about the post-scale-factor data/background agreement;
+- obtain the electron-trigger scale-factor green light and present the
+  documented explanation of the post-scale-factor data/background agreement;
 - complete the CMS Statistics Committee review questionnaire;
 - confirm the ANv3 comment status with the previous analysis team and close any
   unresolved comments;
@@ -473,6 +707,51 @@ closure. The current remaining items are:
   and compositeness-scale limits;
 - update the existing AN and paper drafts with the recovered analysis; and
 - complete a representative `mmg` nuisance-impact validation.
+
+## Electron-trigger SF Internal Decision
+
+The internal electron-trigger SF prescription is fixed to the legacy
+implementation
+
+```text
+SF_event = SF_U(e1) * SF_U(e2)
+```
+
+where `U` is the `passingHLT2` unseeded-leg map. Retain this prescription in
+the analysis. Do not replace it with the factorized seeded/unseeded event-OR
+formula or trigger a new analyzer, signal-tree, workspace, or datacard
+production for this issue alone.
+
+The pre-confirmation validation compared the legacy prescription with
+
+```text
+epsilon_event = S1*U2 + S2*U1 - S1*S2
+SF_OR = epsilon_event_data / epsilon_event_MC
+```
+
+using the final selected signal trees at all 22 masses in each of 2017 and
+2018. All 44 year-mass points passed the predeclared criteria. The largest
+absolute signal-normalization differences were 0.00840% in 2017 and 0.00706%
+in 2018. The largest populated-bin `m_eegamma` shape differences were 0.0143%
+and 0.00859%, respectively, below the 0.1% criterion. There were no invalid
+inputs or negative legacy-weight entries. In the tested selected-signal phase
+space, the legacy and factorized event-OR prescriptions are therefore
+numerically equivalent at the level relevant to this analysis.
+
+The validation record is:
+
+```text
+electron_trigger_sf_greenlight/validate_signal_trigger_event_or.py
+electron_trigger_sf_greenlight/outputs/signal_trigger_event_or/summary.json
+electron_trigger_sf_greenlight/outputs/signal_trigger_event_or/masspoint_results.tsv
+electron_trigger_sf_greenlight/outputs/signal_trigger_event_or/signal_trigger_event_or_vs_legacy.pdf
+```
+
+Keep the internal prescription decision separate from external approval. The
+electron-trigger scale-factor green light remains an external review item.
+The prescription comparison also does not establish that applying an SF must
+improve every control-region Data/MC bin; present the dedicated control-region
+comparison and its uncertainty scope when that review question is asked.
 
 ## Analysis Reporting Terminology
 
@@ -541,10 +820,12 @@ closure. The current remaining items are:
 
 ## Bias-Study Notes
 
-### Orthogonal-Dijet 300-Toy Validation
+### Historical 18-GeV Orthogonal-Dijet Strategy-0 Validation
 
-The strategy-0 validation for the 2018 electron orthogonal-Dijet setup is
-complete. The validated fresh setup directories are:
+This historical production validates M2000 fixed-Dijet strategy 0 with the
+former 18 GeV pivot; it is not the current pivot-decision sample. The
+strategy-0 validation for the 2018 electron orthogonal-Dijet setup is complete.
+The validated fresh setup directories are:
 
 ```bash
 ws_18e_dj_ortho_250-6000_t300_seed654321_s0/
@@ -587,7 +868,9 @@ always report bad-status and invalid-error fractions explicitly.
 validation productions. The code default for the M2000 fixed Dijet fit is the
 validated strategy 0; strategy 1 remains available only for explicit A/B
 diagnostics. The earlier 100-toy orthogonal results are reference results; use
-these 300-toy directories for the final strategy decision.
+these 300-toy directories for the M2000 strategy-0 decision. Use the later
+7.5 GeV four-year-channel 1000-toy production for the final pivot and closure
+result.
 
 ### Current Fixed-Endpoint F-Test Status
 
@@ -614,6 +897,17 @@ must not be used for post-hoc tuning.
 
 ### Final 1000-Toy Validation
 
+The final Orthogonal-Dijet pivot is 7.5 GeV. The covariance-derived
+decorrelation estimate has median 7.75 GeV and interquartile range
+6.88--8.24 GeV. Paired 100-toy A/B tests at 7.0, 7.5, 8.0, and 18.0 GeV found
+equivalent closure. The independent 7.5 GeV 300-toy validation passed, but its
+worst bootstrap interval crossed the 0.5 threshold; therefore the decision is
+based on the fresh four-year-channel 1000-toy production below. Treat 18 GeV
+as a historical validated coordinate choice, not the current nominal. Do not
+claim 7.5 GeV gives smaller bias than 18 GeV; select it because it is the
+explicit covariance-motivated decorrelation coordinate and passes the full
+closure validation.
+
 Use 300-toy scans to choose and freeze the background basis and fit strategy.
 Use a fresh 1000-toy production for the final statistical validation when a
 300-toy result is close to the `|median pull| = 0.5` threshold or its bootstrap
@@ -635,17 +929,22 @@ seed for every mass/injection job in a new final production. Use a different
 base seed for each channel and verify that all generated toy-job seeds are
 globally unique before submission.
 
-The validated final configuration is four channels times three truth models,
+The validated final configuration is four year-channel combinations times
+three truth models,
 using the frozen `dimensionless_rawmapped_fixed_endpoint_orthodijet` basis,
-fixed VV/Atlas endpoint 10, order 2, M2000 Dijet strategy 0, and the final
+7.5 GeV Dijet logarithm pivot, fixed VV/Atlas endpoint 10, order 2, M2000
+Dijet strategy 0, and the final
 `AN_260710rangefix_final` signal fits. The fresh setup directories are:
 
 ```bash
-ws_{17e,17m,18e,18m}_{dj,vv,at}_o_t1k/
+ws_17e_{dj,vv,at}_o_p7p5_t1k_seed760017/
+ws_17m_{dj,vv,at}_o_p7p5_t1k_seed760027/
+ws_18e_{dj,vv,at}_o_p7p5_t1k_seed760018/
+ws_18m_{dj,vv,at}_o_p7p5_t1k_seed760028/
 ```
 
 They are generated by `prepare_all_channels_1000toy.sh` with channel base seeds
-`910017`, `910027`, `910018`, and `910028`. The setup-generation audit requires
+`760017`, `760027`, `760018`, and `760028`, respectively. The setup-generation audit requires
 12 directories, 22 workspace macros/cards per directory, 66 toy jobs and 198
 FitDiagnostics jobs per directory, 792 globally unique toy seeds, and matching
 toy/FitDiagnostics seeds. All 12 productions are complete. Each year-channel
@@ -655,18 +954,20 @@ The final maximum absolute fixed-model median pulls are:
 
 | Year-channel | Inclusive | Clean | M250 inclusive |
 |---|---:|---:|---:|
-| 2017e | 0.283 | 0.284 | 0.188 |
-| 2017m | 0.352 | 0.352 | 0.176 |
-| 2018e | 0.358 | 0.358 | 0.193 |
-| 2018m | 0.442 | 0.442 | 0.305 |
+| 2017e | 0.309 | 0.309 | 0.187 |
+| 2017m | 0.351 | 0.351 | 0.162 |
+| 2018e | 0.384 | 0.384 | 0.167 |
+| 2018m | 0.460 | 0.460 | 0.318 |
 
-All four year-channel combinations pass `|median pull| < 0.5`. The global worst row is 2018m,
-VV truth, 2-sigma injection, M2500, fixed Dijet at `-0.4416`; its bootstrap
-95% interval does not reach `-0.5`. Across all fixed fits, 8,469/1,584,000
-rows (0.535%) have bad encoded status and eight rows have invalid asymmetric
-uncertainties. The largest single-file bad-status fraction remains the
-low-mass Dijet-truth 0s fixed-VV fit, reaching 5.3% in 2018e. Final reports are
-`bias_report_{17e,17m,18e,18m}_t1k/`.
+All four year-channel combinations pass `|median pull| < 0.5`. The global worst
+row is 2018m, VV truth, 2-sigma injection, M5500, fixed Atlas at `-0.4603`;
+its bootstrap 95% interval `[-0.4853, -0.3570]` does not reach `-0.5`. Across
+all fixed fits, 8,530/1,584,000 rows (0.539%) have bad encoded status and four
+rows have invalid asymmetric uncertainties. Across fixed and Envelope fits,
+18/2,376,000 rows have invalid asymmetric uncertainties. The largest
+single-file bad-status fraction remains the low-mass Dijet-truth 0s fixed-VV
+fit, reaching 6.0% in 2017m. Final reports are
+`bias_report_{17e,17m,18e,18m}_p7p5_t1k_seed*/`.
 
 After completion, report fixed-model inclusive and clean median pulls together
 with encoded bad-status and invalid-`rErr` fractions. Treat Envelope results as
@@ -786,7 +1087,7 @@ Use this for quick affected-mass checks before full grid reruns.
   describe the Dijet/VV/Atlas formulas as being
   evaluated with dimensionless logarithms and finite, conditioned parameter
   ranges. The final Orthogonal-Dijet form re-pivots the Dijet logarithm at
-  18 GeV to reduce parameter correlation; this is a coordinate
+  7.5 GeV to reduce parameter correlation; this is a coordinate
   reparameterization, not a mass-local correction.
 - Distinguish numerical reparameterization from model selection. Rewriting the
   raw powers with dimensionless `x` and exponential log-polynomials is the

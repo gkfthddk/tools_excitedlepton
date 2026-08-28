@@ -36,6 +36,8 @@ bias_*/
 /cmp_*/
 /.workspace_archive_*/
 /bias_report_*
+/m750_dijetgeneral_t*_summary.csv
+/pivot_scan_18e_t100_summary.csv
 
 # Local presentation exports are delivery artifacts, not analysis sources.
 /presentation_export_*/
