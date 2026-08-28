@@ -555,15 +555,19 @@ AN260710_limit_20260710/tables_v5/{eeg,mmg}/
 AN260710_limit_20260710/plots_v5/
 ```
 
-Use these v5 outputs as the validated background-decorrelated reference until
-the v6 production below is complete. The older `tables/` and `plots/`
-directories are retained only for comparison and audit.
+Retain these v5 outputs for audit. The intended next production changes the
+signal function, so a v5-to-new expected-limit comparison is not a required
+approval criterion. The older `tables/` and `plots/` directories are retained
+only for historical comparison and audit.
 
-### v6: final bias-validated background family
+### Unapproved v6 background candidate
 
-v6 replaces only the v5 background RooMultiPdf with the final bias-study
-family. It keeps the v5 data, final signal PDF and nuisance dependencies, and
-background normalization. The frozen background configuration is:
+The following is a background implementation candidate for a possible new
+production; it has not been approved. The currently audited candidate replaces
+only the v5 background RooMultiPdf with the bias-validated family and therefore
+still contains the v5 signal PDF and nuisance dependencies. The intended final
+production will use a changed signal function. The candidate background
+configuration is:
 
 - `dimensionless_rawmapped_fixed_endpoint_orthodijet`;
 - Dijet logarithm pivot 7.5 GeV;
@@ -575,33 +579,30 @@ background normalization. The frozen background configuration is:
 The workspace builder fits each background family to data and requires valid
 fit/covariance, finite positive central densities, finite domain corners, and
 non-boundary fitted parameters. The card builder keeps the endpoint parameters
-fixed by omitting their `flatParam` declarations. Prepare and validate the full
-v6 workspace and card set with:
+fixed by omitting their `flatParam` declarations.
 
-```bash
-./prepare_v6_final_limits.sh
-```
+The focused Atlas-range candidate keeps `atlas_2` in `[0.2, upper]` for 2017e,
+2017m, and 2018m, and uses the bias-validated `[-0.2, upper]` range for 2018e.
+The workspace audit is complete with 22 workspaces in each of
+`shape_workspaces_v6_candidate_atlas2m0p2/{2017e,2018e,2017m,2018m}`, 264
+passing rows in its `background_fit_domain_audit.tsv`, fit status 0 and
+covariance quality 3 for every family, and no boundary, central-density, or
+domain-corner failure. The smallest boundary-distance fraction is 0.0838 for
+2018e M250 Atlas. A toy-calibrated final-model GOF is still required. Before
+cards are built, generate source workspaces containing the chosen signal
+function, rebuild the candidate background into a fresh directory, and repeat
+the final signal-dependency and 88-workspace audit. Confirm that the bias toys
+use the same signal function; a changed signal template requires fresh closure.
+Do not run `--cards-only` on the current v5-signal candidate workspaces as the
+final production. The current `combined_v6_candidate_atlas2m0p2` path must not
+be used as the final input. If a limit scan is subsequently approved, define
+fresh final workspace, card, combined-card, and output paths and generate only
+a dry-run manifest first.
 
-Expected outputs are 22 workspaces in each of
-`shape_workspaces_v6/{2017e,2018e,2017m,2018m}`, 264 passing rows in
-`shape_workspaces_v6/background_fit_domain_audit.tsv`, 44 per-year cards per
-channel under `cards_v6/`, and 22 combined cards per channel under
-`combined_v6/`. The script does not submit limit jobs.
-
-A focused 2017e M1000 implementation check has passed all three background
-fits and the workspace validator. This is not the full v6 production. After
-the full preparation passes, generate the expected-limit manifest with:
-
-```bash
-./submit_combine_limits_condor.sh \
-  --input-base AN260710_limit_20260710/combined_v6 \
-  --output-base AN260710_limit_20260710/outputs_v6 \
-  --batch-name llgm_limits_v6 \
-  --dry-run
-```
-
-Submit only after inspecting the 44-job dry-run manifest. Keep v5 outputs
-unchanged for the v5-to-v6 comparison.
+Do not submit without another explicit decision. Candidate production passing
+its technical checks is not sufficient for promotion. Validate the new blind
+expected limits, but do not require numerical agreement with v5 because the
+signal function changes. Keep v5 outputs unchanged for audit.
 
 To isolate whether the low-mass v4-to-v5 shift comes from the continuous
 background coefficients or from the discrete `pdf_index`, prepare the focused

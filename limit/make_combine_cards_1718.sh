@@ -15,6 +15,9 @@ Options:
                         Alias for --background-correlation all
   --background-correlation MODE
                         shared, index, continuous, or all (default: shared)
+  --fixed-background-endpoints
+                        Keep VV/Atlas endpoint powers fixed in the workspace;
+                        omit vv_0 and atlas_0 flatParam declarations
   --rewrite-workspaces  Rewrite workspace17/18 paths to ../../2017*/../../2018* layout
   -h, --help            Show this help
 EOF
@@ -27,6 +30,7 @@ COMBINE_CARDS="combineCards.py"
 ADD_CORRELATED=1
 BACKGROUND_CORRELATION="shared"
 REWRITE_WORKSPACES=0
+FIXED_BACKGROUND_ENDPOINTS=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -57,6 +61,10 @@ while [[ $# -gt 0 ]]; do
     --background-correlation)
       BACKGROUND_CORRELATION="$2"
       shift 2
+      ;;
+    --fixed-background-endpoints)
+      FIXED_BACKGROUND_ENDPOINTS=1
+      shift 1
       ;;
     --rewrite-workspaces)
       REWRITE_WORKSPACES=1
@@ -195,5 +203,11 @@ EOF
       }
       { print }
     ' "${card}" > "${card}.tmp" && mv "${card}.tmp" "${card}"
+
+    if (( FIXED_BACKGROUND_ENDPOINTS == 1 )); then
+      awk '
+        !(($1 ~ /^vv_0(_|$)/ || $1 ~ /^atlas_0(_|$)/) && $2 == "flatParam")
+      ' "${card}" > "${card}.tmp" && mv "${card}.tmp" "${card}"
+    fi
   fi
 done
